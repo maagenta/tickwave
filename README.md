@@ -36,6 +36,10 @@ met.stop();
 - `setBpm` (pulsos por minuto, 1–900) y `setPattern` se aplican en el **siguiente clic**.
 - `setMicroBpm` acepta tempos fraccionarios (BPM × 1 000 000), por ejemplo para el tempo %.
 - `setSound` define el sonido y se aplica en el siguiente `start()`.
+- `setCountIn` define la cuenta previa y se aplica en el siguiente `start()`:
+  `setCountIn(CountInUnit::Bars, 2)` o `setCountIn(CountInUnit::Beats, 4)`, de 1 a 99.
+  `setCountIn(false)` la apaga y `setCountIn(true)` la vuelve a encender con el mismo valor.
+  En compases se acentúa el primer pulso de cada compás; en pulsos, ninguno.
 - `start()` y `stop()` no pueden llamarse a la vez que `render()`.
 - Si varios sonidos suenan a la vez, se suman. La suma puede pasar de 1,0; la salida
   debe limitarla.

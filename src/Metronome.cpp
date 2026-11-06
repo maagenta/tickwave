@@ -69,6 +69,20 @@ void Metronome::setSound(const ClickConfig& sound) {
     sound_ = sound;
 }
 
+bool Metronome::setCountIn(CountInUnit unit, int n) noexcept {
+    if (n < kMinCountIn || n > kMaxCountIn) {
+        return false;
+    }
+    countInEnabled_ = true;
+    countInUnit_ = unit;
+    countInLength_ = n;
+    return true;
+}
+
+void Metronome::setCountIn(bool enabled) noexcept {
+    countInEnabled_ = enabled;
+}
+
 void Metronome::start() {
     // The only allocation: done here, on the control thread, never in render().
     clicks_ = std::make_unique<ClickLibrary>(sound_);
@@ -82,7 +96,14 @@ void Metronome::start() {
     patternDirty_.store(false, std::memory_order_relaxed);
     hasHeldPattern_ = false;
 
-    originBeat_ = 0;
+    // The audio thread reads these copies, so setCountIn() is safe while it plays.
+    countInBar_ = pattern_.beats();
+    countInAccents_ = countInUnit_ == CountInUnit::Bars;
+    countInBeats_ = !countInEnabled_ ? 0
+                    : countInAccents_ ? countInLength_ * countInBar_
+                                      : countInLength_;
+
+    originBeat_ = countInBeats_;  // bar 1 starts after the count-in
     prevTick_ = -1;
     prevFrame_ = 0;
     anchorTick_ = 0;
@@ -114,6 +135,13 @@ void Metronome::takePending() noexcept {
 }
 
 void Metronome::switchPattern(std::int64_t beat) noexcept {
+    // During the count-in no bar of the pattern is sounding: it starts from bar 1.
+    if (beat < countInBeats_) {
+        pattern_ = heldPattern_;
+        hasHeldPattern_ = false;
+        return;
+    }
+
     // The bar that is sounding ends here. The new pattern counts its bars from the
     // start of that bar, so the bar boundaries stay where they were.
     const std::int64_t oldBeats = pattern_.beats();
@@ -126,6 +154,14 @@ Metronome::Click Metronome::nextClickAfter(std::int64_t last) const noexcept {
     // The first click strictly after `last`, under the current pattern. It is at
     // most one beat away, so the loop ends within two beats.
     for (std::int64_t beat = beatOf(last);; ++beat) {
+        if (beat < countInBeats_) {
+            const std::int64_t tick = beat * kTicksPerBeat;
+            if (tick > last) {
+                const bool accent = countInAccents_ && beat % countInBar_ == 0;
+                return Click{tick, accent ? Pattern::kAccentBit : Pattern::kBeatBit};
+            }
+            continue;
+        }
         const int cell = static_cast<int>((beat - originBeat_) % pattern_.beats());
         const int subs = pattern_.subdivisionsOf(cell);
         for (int s = 0; s < subs; ++s) {

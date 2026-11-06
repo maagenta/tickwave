@@ -75,9 +75,17 @@ met.start();
 | `setMicroBpm(int64)` | `1 000 000..900 000 000` (1–900 BPM) | `120 000 000` | En el **siguiente clic**. Para tempos fraccionarios, como el tempo %. |
 | `setPattern(Pattern)` | Ver Parte A | `[a, b, b, b]` | En el **siguiente clic**. |
 | `setSound(ClickConfig)` | Ver Parte C | Sonido por defecto | En el **siguiente `start()`**, porque `start()` crea un `ClickLibrary` nuevo. |
+| `setCountIn(CountInUnit, int)` | `Bars` o `Beats`; `1..99` | Apagado, `Bars`, `1` | En el **siguiente `start()`**. La enciende. |
+| `setCountIn(bool)` | — | `false` | En el **siguiente `start()`**. Apaga o enciende sin cambiar la unidad ni la longitud. |
 
 - `setBpm`, `setMicroBpm` y `setPattern` no lanzan excepciones. `setBpm` y `setMicroBpm`
   devuelven `false` si el valor está fuera de rango, y no cambian nada.
+- `setCountIn(CountInUnit, int)` devuelve `false` si el número está fuera de rango, y no cambia
+  nada.
+- En compases, el primer pulso de cada compás suena con el acento y el resto con el pulso. En
+  pulsos, todos suenan con el pulso. No sigue el `Pattern`: ni sus silencios ni sus subdivisiones.
+- Un compás de la cuenta dura lo que el `Pattern` en `start()`. Un `Pattern` nuevo durante la cuenta
+  no la cambia, y empieza a sonar en el compás 1.
 - Si se llaman varias veces antes de que se apliquen, gana el último valor.
 - La velocidad (BPM) está en el **siguiente clic**: el clic siguiente se coloca a la nueva
   distancia desde el último que sonó. Si esa posición ya ha pasado, el clic suena en el
@@ -95,7 +103,7 @@ Lo último pedido (puede que todavía no suene):
 
 | Método | Efecto |
 |---|---|
-| `start()` | Crea el `ClickLibrary` con el sonido actual y empieza desde el primer pulso. |
+| `start()` | Crea el `ClickLibrary` con el sonido actual y empieza desde el primer pulso, o desde la cuenta previa si está encendida. |
 | `stop()` | Detiene y descarta los clics que aún suenan. La salida queda en silencio hasta `start()`. |
 | `isRunning()` | `true` entre `start()` y `stop()`. |
 | `render(float* dst, size_t frames)` | Sobrescribe `dst` con `frames` muestras mono. Acepta bloques de cualquier tamaño. |
@@ -132,10 +140,10 @@ siendo la del tempo.
 
 | Quién llama | Métodos |
 |---|---|
-| Hilo de control (UI) | `setBpm`, `setMicroBpm`, `setPattern`, `setSound`, `start`, `stop`, y los getters. |
+| Hilo de control (UI) | `setBpm`, `setMicroBpm`, `setPattern`, `setSound`, `setCountIn`, `start`, `stop`, y los getters. |
 | Hilo de audio | `render`. |
 
-- `setBpm`, `setMicroBpm` y `setPattern` son seguros mientras suena.
+- `setBpm`, `setMicroBpm`, `setPattern` y `setCountIn` son seguros mientras suena.
 - **`start()` y `stop()` no pueden ejecutarse a la vez que `render()`.** Si la UI los llama
   directamente, hay que enviarlos al hilo de audio.
 - `render` no reserva memoria y no espera a ningún bloqueo. La única reserva (el

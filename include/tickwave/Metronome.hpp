@@ -12,14 +12,19 @@
 
 namespace tickwave {
 
+// What a count-in is measured in.
+enum class CountInUnit { Bars, Beats };
+
 // Plays a Pattern at a tempo. It creates the ClickLibrary it uses in start().
 //
 // Threads:
-//   - Control thread: setBpm, setMicroBpm, setPattern, setSound, start, stop, getters.
+//   - Control thread: setBpm, setMicroBpm, setPattern, setSound, setCountIn, start, stop,
+//     getters.
 //   - Audio thread: render().
 // The tempo applies at the next click. The pattern also applies at the next click,
 // and the bar grouping is counted from the bar that is sounding. setSound applies at
-// the next start(), because start() creates a new ClickLibrary.
+// the next start(), because start() creates a new ClickLibrary. setCountIn also applies
+// at the next start(), because a count-in only happens there.
 // start() and stop() must not run while render() is running.
 class Metronome {
 public:
@@ -29,6 +34,10 @@ public:
     static constexpr int kMaxBpm = 900;
     static constexpr std::int64_t kMinMicroBpm = 1000000;    // 1 BPM
     static constexpr std::int64_t kMaxMicroBpm = 900000000;  // 900 BPM
+
+    // Count-in length, in bars or beats (TM-5).
+    static constexpr int kMinCountIn = 1;
+    static constexpr int kMaxCountIn = 99;
 
     // Defaults: 120 BPM, pattern [a, b, b, b], default sound.
     Metronome() = default;
@@ -49,12 +58,22 @@ public:
     // Throws std::invalid_argument if the sound is not valid.
     void setSound(const ClickConfig& sound);
 
+    // Clicks played before bar 1, off by default. In bars, the first beat of each bar is
+    // accented and the rest are plain beats, whatever the pattern says; a bar is as long
+    // as the pattern at start(). In beats, all are plain beats. Counts 1..99.
+    // Turns the count-in on. Returns false and changes nothing if n is out of range.
+    bool setCountIn(CountInUnit unit, int n) noexcept;
+
+    // Turns the count-in off or back on, keeping its unit and length (at first, 1 bar).
+    void setCountIn(bool enabled) noexcept;
+
     // Values as last requested. The sound in use may still be the previous one.
     std::int64_t microBpm() const noexcept { return requestedMicroBpm_; }
     const Pattern& pattern() const noexcept { return requestedPattern_; }
     const ClickConfig& sound() const noexcept { return sound_; }
 
-    // Creates a ClickLibrary from the current sound and starts from the first beat.
+    // Creates a ClickLibrary from the current sound and starts from the first beat, or
+    // from the count-in if it is on.
     void start();
     void stop() noexcept;
     bool isRunning() const noexcept { return running_; }
@@ -88,6 +107,9 @@ private:
     std::int64_t requestedMicroBpm_ = 120000000;
     Pattern requestedPattern_;
     ClickConfig sound_;
+    bool countInEnabled_ = false;
+    CountInUnit countInUnit_ = CountInUnit::Bars;
+    int countInLength_ = 1;
 
     // Control -> audio handoff. 0 = nothing pending.
     std::atomic<std::int64_t> pendingMicroBpm_{0};
@@ -104,6 +126,9 @@ private:
     Pattern pattern_;                    // pattern in use
     Pattern heldPattern_;                // waiting for the next click
     bool hasHeldPattern_ = false;
+    std::int64_t countInBeats_ = 0;      // beats before bar 1 (0 = no count-in)
+    std::int64_t countInBar_ = 1;        // beats in a bar of the count-in
+    bool countInAccents_ = false;        // accent the first beat of each of those bars
     std::int64_t originBeat_ = 0;        // first beat of the current bar grouping
     std::int64_t prevTick_ = -1;         // last click scheduled (-1 = none yet)
     std::int64_t prevFrame_ = 0;

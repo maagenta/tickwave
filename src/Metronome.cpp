@@ -83,12 +83,12 @@ void Metronome::setCountIn(bool enabled) noexcept {
     countInEnabled_ = enabled;
 }
 
-void Metronome::start() {
+void Metronome::play() {
     // The only allocation: done here, on the control thread, never in render().
     clicks_ = std::make_unique<ClickLibrary>(sound_);
     sampleRate_ = sound_.sampleRate;
 
-    // Start from what was requested, so nothing waiting from before is applied twice.
+    // Play what was requested, so nothing waiting from before is applied twice.
     pattern_ = requestedPattern_;
     microBpm_ = requestedMicroBpm_;
     pendingMicroBpm_.store(0, std::memory_order_relaxed);
@@ -110,11 +110,25 @@ void Metronome::start() {
     anchorFrame_ = 0;
     blockStart_ = 0;
     voiceCount_ = 0;
+    paused_.store(false, std::memory_order_relaxed);
     running_ = true;
+}
+
+void Metronome::pause() noexcept {
+    // Only a flag: render() keeps the position while it is set. Nothing to pause when
+    // stopped, and play() and stop() clear it anyway.
+    if (running_) {
+        paused_.store(true, std::memory_order_release);
+    }
+}
+
+void Metronome::resume() noexcept {
+    paused_.store(false, std::memory_order_release);
 }
 
 void Metronome::stop() noexcept {
     running_ = false;
+    paused_.store(false, std::memory_order_relaxed);
     voiceCount_ = 0;
 }
 
@@ -191,6 +205,17 @@ void Metronome::render(float* dst, std::size_t frames) noexcept {
         return;
     }
 
+    if (paused_.load(std::memory_order_acquire)) {
+        // Paused: the clicks that were sounding finish, and nothing new is scheduled.
+        // The voices step back by the block instead of blockStart_ stepping forward,
+        // so the position stays where it was and resume() goes on from it.
+        mixVoices(dst, frames);
+        for (std::size_t i = 0; i < voiceCount_; ++i) {
+            voices_[i].frame -= static_cast<std::int64_t>(frames);
+        }
+        return;
+    }
+
     takePending();
     const std::int64_t blockEnd = blockStart_ + static_cast<std::int64_t>(frames);
 
@@ -228,7 +253,14 @@ void Metronome::render(float* dst, std::size_t frames) noexcept {
         prevFrame_ = frame;
     }
 
-    // Mix every click still sounding, including those that began in an earlier block.
+    mixVoices(dst, frames);
+    blockStart_ = blockEnd;
+}
+
+void Metronome::mixVoices(float* dst, std::size_t frames) noexcept {
+    // Mix every click still sounding, including those that began in an earlier block,
+    // and keep the ones that run past this block.
+    const std::int64_t blockEnd = blockStart_ + static_cast<std::int64_t>(frames);
     std::size_t kept = 0;
     for (std::size_t i = 0; i < voiceCount_; ++i) {
         const Voice v = voices_[i];
@@ -239,8 +271,6 @@ void Metronome::render(float* dst, std::size_t frames) noexcept {
         }
     }
     voiceCount_ = kept;
-
-    blockStart_ = blockEnd;
 }
 
 }  // namespace tickwave

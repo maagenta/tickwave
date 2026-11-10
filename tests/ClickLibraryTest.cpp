@@ -219,7 +219,7 @@ void testBeatsAtTempo() {
     // 60 bpm at 1000 Hz: one beat every 1000 frames.
     tickwave::Metronome m;
     configure(m, "[a, b]", 60);
-    m.start();
+    m.play();
     const auto out = renderAll(m, 2500, 2500);
     const tickwave::ClickLibrary ref(slowClickConfig());
 
@@ -233,7 +233,7 @@ void testNoAutomaticAccent() {
     // Nothing is accented unless the pattern says so.
     tickwave::Metronome m;
     configure(m, "[b, b, b]", 60);
-    m.start();
+    m.play();
     const auto out = renderAll(m, 2001, 2001);
     const tickwave::ClickLibrary ref(slowClickConfig());
     CHECK(out[1] == ref.samples(tickwave::ClickType::Beat)[1]);
@@ -244,7 +244,7 @@ void testNoAutomaticAccent() {
 void testSilentBeat() {
     tickwave::Metronome m;
     configure(m, "[a, s, b]", 60);
-    m.start();
+    m.play();
     const auto out = renderAll(m, 2500, 2500);
     const tickwave::ClickLibrary ref(slowClickConfig());
 
@@ -257,7 +257,7 @@ void testSimultaneousSoundsAddUp() {
     // [abc, b]: the first beat plays accent, beat and subdivision at frame 0.
     tickwave::Metronome m;
     configure(m, "[abc, b]", 60);
-    m.start();
+    m.play();
     const auto out = renderAll(m, 1500, 1500);
     const tickwave::ClickLibrary ref(slowClickConfig());
 
@@ -272,7 +272,7 @@ void testSublistSplitsBeat() {
     // [a, [b,c]]: the second beat is split in two, so its subdivision is at 1500.
     tickwave::Metronome m;
     configure(m, "[a, [b,c]]", 60);
-    m.start();
+    m.play();
     const auto out = renderAll(m, 2100, 2100);
     const tickwave::ClickLibrary ref(slowClickConfig());
 
@@ -286,7 +286,7 @@ void testNoDriftOverLongRun() {
     // Beat 239 starts at 59750. Its subdivisions are at 59750 + 83 and 59750 + 166.
     tickwave::Metronome m;
     configure(m, "[a, [b,c,c]]", 240);
-    m.start();
+    m.play();
     const auto out = renderAll(m, 60000, 60000);
     const tickwave::ClickLibrary ref(slowClickConfig());
 
@@ -319,7 +319,7 @@ void testFractionalTempo() {
     m.setSound(slowClickConfig());
     m.setPattern(tickwave::Pattern::parse("[a]"));
     CHECK(m.setMicroBpm(1500000));
-    m.start();
+    m.play();
     const auto out = renderAll(m, 40002, 40002);
     const tickwave::ClickLibrary ref(slowClickConfig());
     CHECK(out[1] == ref.samples(tickwave::ClickType::Accent)[1]);
@@ -331,7 +331,7 @@ void testTempoChangeLandsOnNextClick() {
     // The next click is 500 frames after the one at 1000, so it lands at 1500, not 2000.
     tickwave::Metronome m;
     configure(m, "[a]", 60);
-    m.start();
+    m.play();
     renderAll(m, 1500, 1500);
     CHECK(m.setBpm(120));
     const auto out = renderAll(m, 1000, 1000);
@@ -346,7 +346,7 @@ void testTempoChangeIsNotLaterThanNow() {
     // tempo while the block starts at 1200 must play it at 1200, not in the past.
     tickwave::Metronome m;
     configure(m, "[a]", 60);
-    m.start();
+    m.play();
     renderAll(m, 1200, 1200);
     CHECK(m.setBpm(400));
     const auto out = renderAll(m, 1000, 1000);
@@ -362,7 +362,7 @@ void testPatternChangeLandsOnNextClick() {
     // 1666: the beat is split in 2, so the next click is at 1500 (its 'c').
     tickwave::Metronome m;
     configure(m, "[a, [b,c,c]]", 60);
-    m.start();
+    m.play();
     renderAll(m, 1400, 1400);
     m.setPattern(tickwave::Pattern::parse("[a, [b,c]]"));
     const auto out = renderAll(m, 2000, 2000);
@@ -378,7 +378,7 @@ void testPatternChangeRegroupsFromBarStart() {
     // beat at 5000 is the 3rd of its new bar (5 mod 3 = 2).
     tickwave::Metronome m;
     configure(m, "[a,b,b,b,b,b,b]", 60);
-    m.start();
+    m.play();
     renderAll(m, 5000, 5000);
     m.setPattern(tickwave::Pattern::parse("[a, s, b]"));
     const auto out = renderAll(m, 3000, 3000);
@@ -393,12 +393,12 @@ void testBlockSizeDoesNotChangeOutput() {
     const char* pattern = "[a, [b,c,c], [abc, b], [b,s,c]]";
     tickwave::Metronome whole;
     configure(whole, pattern, 240);
-    whole.start();
+    whole.play();
     const auto a = renderAll(whole, 4000, 4000);
 
     tickwave::Metronome split;
     configure(split, pattern, 240);
-    split.start();
+    split.play();
     const auto b = renderAll(split, 4000, 7);
 
     bool same = a.size() == b.size();
@@ -411,7 +411,7 @@ void testBlockSizeDoesNotChangeOutput() {
 void testStopSilences() {
     tickwave::Metronome m;
     configure(m, "[a]", 60);
-    m.start();
+    m.play();
     std::vector<float> buf(10);
     m.render(buf.data(), 10);  // the first click is sounding
     m.stop();
@@ -422,24 +422,24 @@ void testStopSilences() {
     CHECK(!m.isRunning());
 }
 
-void testStartResetsToFirstBeat() {
+void testPlayResetsToFirstBeat() {
     tickwave::Metronome m;
     configure(m, "[a, s]", 60);
-    m.start();
+    m.play();
     renderAll(m, 1500, 1500);
     m.stop();
-    m.start();
+    m.play();
     const auto out = renderAll(m, 500, 500);
     const tickwave::ClickLibrary ref(slowClickConfig());
     CHECK(out[1] == ref.samples(tickwave::ClickType::Accent)[1]);
 }
 
-void testPatternSetBeforeStart() {
+void testPatternSetBeforePlay() {
     tickwave::Metronome m;
     m.setSound(slowClickConfig());
     m.setPattern(tickwave::Pattern::parse("[a, s]"));
     m.setBpm(60);
-    m.start();
+    m.play();
     const auto out = renderAll(m, 2001, 2001);
     const tickwave::ClickLibrary ref(slowClickConfig());
     CHECK(out[1] == ref.samples(tickwave::ClickType::Accent)[1]);
@@ -483,7 +483,7 @@ void checkClick(const std::vector<float>& out, std::size_t frame, tickwave::Clic
 void testCountInIsOffByDefault() {
     tickwave::Metronome m;
     configure(m, "[a, b]", 60);
-    m.start();
+    m.play();
     const auto out = renderAll(m, 1500, 1500);
     checkClick(out, 0, tickwave::ClickType::Accent);
     checkClick(out, 1000, tickwave::ClickType::Beat);
@@ -494,7 +494,7 @@ void testCountInInBarsAccentsEachBar() {
     tickwave::Metronome m;
     configure(m, "[b, s]", 60);
     CHECK(m.setCountIn(tickwave::CountInUnit::Bars, 2));
-    m.start();
+    m.play();
     const auto out = renderAll(m, 6000, 6000);
     checkClick(out, 0, tickwave::ClickType::Accent);
     checkClick(out, 1000, tickwave::ClickType::Beat);
@@ -508,7 +508,7 @@ void testCountInInBeatsHasNoAccent() {
     tickwave::Metronome m;
     configure(m, "[a, b]", 60);
     CHECK(m.setCountIn(tickwave::CountInUnit::Beats, 3));
-    m.start();
+    m.play();
     const auto out = renderAll(m, 4500, 4500);
     checkClick(out, 0, tickwave::ClickType::Beat);
     checkClick(out, 1000, tickwave::ClickType::Beat);
@@ -522,7 +522,7 @@ void testCountInIgnoresThePatternClicks() {
     tickwave::Metronome m;
     configure(m, "[s, [b,c]]", 60);
     CHECK(m.setCountIn(tickwave::CountInUnit::Bars, 1));
-    m.start();
+    m.play();
     const auto out = renderAll(m, 2000, 2000);
     checkClick(out, 0, tickwave::ClickType::Accent);
     checkClick(out, 1000, tickwave::ClickType::Beat);
@@ -535,13 +535,13 @@ void testCountInSwitchKeepsItsLength() {
     configure(m, "[a, b]", 60);
     CHECK(m.setCountIn(tickwave::CountInUnit::Beats, 2));
     m.setCountIn(false);
-    m.start();
+    m.play();
     auto out = renderAll(m, 500, 500);
     checkClick(out, 0, tickwave::ClickType::Accent);  // off: bar 1 at once
     m.stop();
 
     m.setCountIn(true);
-    m.start();
+    m.play();
     out = renderAll(m, 2500, 2500);
     checkClick(out, 0, tickwave::ClickType::Beat);  // on: the same 2 beats
     checkClick(out, 1000, tickwave::ClickType::Beat);
@@ -552,7 +552,7 @@ void testCountInSwitchOnStartsWithOneBar() {
     tickwave::Metronome m;
     configure(m, "[b, b]", 60);
     m.setCountIn(true);
-    m.start();
+    m.play();
     const auto out = renderAll(m, 2500, 2500);
     checkClick(out, 0, tickwave::ClickType::Accent);
     checkClick(out, 1000, tickwave::ClickType::Beat);
@@ -568,34 +568,34 @@ void testCountInLimitsMatchDocs() {
     // Out of range: false, and the 99 beats stay.
     CHECK(!m.setCountIn(tickwave::CountInUnit::Bars, 0));
     CHECK(!m.setCountIn(tickwave::CountInUnit::Bars, 100));
-    m.start();
+    m.play();
     const auto out = renderAll(m, 99500, 99500);
     checkClick(out, 98000, tickwave::ClickType::Beat);
     checkClick(out, 99000, tickwave::ClickType::Accent);  // bar 1
 }
 
-void testCountInAppliesAtNextStart() {
+void testCountInAppliesAtNextPlay() {
     tickwave::Metronome m;
     configure(m, "[a, b]", 60);
-    m.start();
+    m.play();
     renderAll(m, 500, 500);
     CHECK(m.setCountIn(tickwave::CountInUnit::Beats, 2));
     auto out = renderAll(m, 1000, 1000);
     checkClick(out, 500, tickwave::ClickType::Beat);  // beat 2 of the pattern, as before
 
     m.stop();
-    m.start();
+    m.play();
     out = renderAll(m, 2500, 2500);
     checkClick(out, 0, tickwave::ClickType::Beat);
     checkClick(out, 2000, tickwave::ClickType::Accent);  // bar 1
 }
 
-void testCountInRunsOnEveryStart() {
+void testCountInRunsOnEveryPlay() {
     tickwave::Metronome m;
     configure(m, "[a]", 60);
     CHECK(m.setCountIn(tickwave::CountInUnit::Beats, 1));
     for (int i = 0; i < 2; ++i) {
-        m.start();
+        m.play();
         const auto out = renderAll(m, 1500, 1500);
         checkClick(out, 0, tickwave::ClickType::Beat);
         checkClick(out, 1000, tickwave::ClickType::Accent);
@@ -608,7 +608,7 @@ void testPatternChangeDuringCountInStartsAtBarOne() {
     tickwave::Metronome m;
     configure(m, "[b, b]", 60);
     CHECK(m.setCountIn(tickwave::CountInUnit::Bars, 2));
-    m.start();
+    m.play();
     renderAll(m, 500, 500);
     m.setPattern(tickwave::Pattern::parse("[a, s, s]"));
     const auto out = renderAll(m, 5000, 5000);
@@ -624,7 +624,7 @@ void testTempoChangeDuringCountIn() {
     tickwave::Metronome m;
     configure(m, "[a]", 60);
     CHECK(m.setCountIn(tickwave::CountInUnit::Beats, 2));
-    m.start();
+    m.play();
     renderAll(m, 500, 500);
     m.setBpm(120);
     const auto out = renderAll(m, 600, 600);
@@ -633,16 +633,143 @@ void testTempoChangeDuringCountIn() {
 }
 
 void testCountInBlockSizeDoesNotChangeOutput() {
-    auto play = [](std::size_t block) {
+    auto run = [](std::size_t block) {
         tickwave::Metronome m;
         configure(m, "[a, b]", 60);
         m.setCountIn(tickwave::CountInUnit::Bars, 2);
-        m.start();
+        m.play();
         return renderAll(m, 6000, block);
     };
-    const auto whole = play(6000);
-    CHECK(whole == play(64));
-    CHECK(whole == play(1));
+    const auto whole = run(6000);
+    CHECK(whole == run(64));
+    CHECK(whole == run(1));
+}
+
+// ---- Pause ----
+
+void testPauseFreezesThePosition() {
+    // [a] at 60 bpm: clicks at 0, 1000, 2000. Paused at 1500, the output is silent for
+    // as long as the pause lasts; resumed, the click at 2000 comes 500 frames later.
+    tickwave::Metronome m;
+    configure(m, "[a]", 60);
+    m.play();
+    renderAll(m, 1500, 1500);
+    m.pause();
+    CHECK(m.isRunning());
+    CHECK(m.isPaused());
+    auto out = renderAll(m, 3000, 64);
+    bool silent = true;
+    for (float s : out) silent = silent && (s == 0.0f);
+    CHECK(silent);
+
+    m.resume();
+    CHECK(!m.isPaused());
+    out = renderAll(m, 1000, 1000);
+    CHECK(out[1] == 0.0f);                              // nothing is replayed or hurried
+    checkClick(out, 500, tickwave::ClickType::Accent);  // the click at 2000
+}
+
+void testPauseLetsTheSoundingClickFinish() {
+    // The click at 1000 has played 10 of its 30 frames when the pause comes. It finishes
+    // during the pause, across blocks of 7 frames, and nothing new sounds.
+    tickwave::Metronome m;
+    configure(m, "[a]", 60);
+    m.play();
+    renderAll(m, 1010, 1010);
+    m.pause();
+    auto out = renderAll(m, 100, 7);
+    const tickwave::ClickLibrary ref(slowClickConfig());
+    CHECK(out[0] == ref.samples(tickwave::ClickType::Accent)[10]);
+    CHECK(out[19] == ref.samples(tickwave::ClickType::Accent)[29]);
+    CHECK(out[20] == 0.0f);
+    CHECK(out[99] == 0.0f);
+
+    m.resume();
+    out = renderAll(m, 1000, 1000);  // the position is still 1010: the next click is at 2000
+    CHECK(out[0] == 0.0f);
+    checkClick(out, 990, tickwave::ClickType::Accent);
+}
+
+void testPauseOnABeatPlaysItOnce() {
+    // Paused exactly where the click at 1000 is due: it does not sound during the pause,
+    // and sounds once, first thing, on resume (REQUIREMENTS EN-7).
+    tickwave::Metronome m;
+    configure(m, "[a]", 60);
+    m.play();
+    renderAll(m, 1000, 1000);
+    m.pause();
+    auto out = renderAll(m, 500, 500);
+    CHECK(out[1] == 0.0f);
+
+    m.resume();
+    out = renderAll(m, 1500, 1500);
+    checkClick(out, 0, tickwave::ClickType::Accent);     // the click at 1000, once
+    CHECK(out[501] == 0.0f);
+    checkClick(out, 1000, tickwave::ClickType::Accent);  // then 2000, at the same pace
+}
+
+void testTempoChangeWhilePausedAppliesOnResume() {
+    // As testTempoChangeLandsOnNextClick, with the change made during a pause at 1500: the
+    // next click is 500 frames after the one at 1000, so it is due at once on resume.
+    tickwave::Metronome m;
+    configure(m, "[a]", 60);
+    m.play();
+    renderAll(m, 1500, 1500);
+    m.pause();
+    CHECK(m.setBpm(120));
+    renderAll(m, 800, 800);
+    m.resume();
+    const auto out = renderAll(m, 1000, 1000);
+    checkClick(out, 0, tickwave::ClickType::Accent);    // click at 1500
+    checkClick(out, 500, tickwave::ClickType::Accent);  // click at 2000
+}
+
+void testPauseDuringCountInContinuesIt() {
+    // Two count-in beats at 60 bpm, paused after 500 frames: on resume the second beat
+    // comes 500 frames later and bar 1 after it, as if nothing had happened.
+    tickwave::Metronome m;
+    configure(m, "[a]", 60);
+    CHECK(m.setCountIn(tickwave::CountInUnit::Beats, 2));
+    m.play();
+    renderAll(m, 500, 500);
+    m.pause();
+    renderAll(m, 1000, 1000);
+    m.resume();
+    const auto out = renderAll(m, 2000, 2000);
+    checkClick(out, 500, tickwave::ClickType::Beat);     // count-in beat 2, at 1000
+    checkClick(out, 1500, tickwave::ClickType::Accent);  // bar 1, at 2000
+}
+
+void testPlayWhilePausedStartsOver() {
+    tickwave::Metronome m;
+    configure(m, "[a, s]", 60);
+    m.play();
+    renderAll(m, 1500, 1500);
+    m.pause();
+    m.play();
+    CHECK(!m.isPaused());
+    const auto out = renderAll(m, 1500, 1500);
+    checkClick(out, 0, tickwave::ClickType::Accent);  // bar 1 again
+    CHECK(out[1001] == 0.0f);                         // its 's'
+}
+
+void testPauseAndResumeOnlyWhileRunning() {
+    tickwave::Metronome m;
+    configure(m, "[a]", 60);
+    m.pause();  // stopped: nothing to pause
+    CHECK(!m.isPaused());
+    m.resume();  // stopped: does not play
+    CHECK(!m.isRunning());
+    auto out = renderAll(m, 100, 100);
+    CHECK(out[1] == 0.0f);
+
+    m.play();
+    m.pause();
+    m.stop();  // ends the pause too
+    CHECK(!m.isRunning());
+    CHECK(!m.isPaused());
+    out = renderAll(m, 100, 100);
+    CHECK(out[1] == 0.0f);
 }
 
 }  // namespace
@@ -676,8 +803,8 @@ int main() {
     testPatternChangeRegroupsFromBarStart();
     testBlockSizeDoesNotChangeOutput();
     testStopSilences();
-    testStartResetsToFirstBeat();
-    testPatternSetBeforeStart();
+    testPlayResetsToFirstBeat();
+    testPatternSetBeforePlay();
     testTempoLimitsMatchDocs();
     testInvalidSoundThrows();
 
@@ -688,11 +815,19 @@ int main() {
     testCountInSwitchKeepsItsLength();
     testCountInSwitchOnStartsWithOneBar();
     testCountInLimitsMatchDocs();
-    testCountInAppliesAtNextStart();
-    testCountInRunsOnEveryStart();
+    testCountInAppliesAtNextPlay();
+    testCountInRunsOnEveryPlay();
     testPatternChangeDuringCountInStartsAtBarOne();
     testTempoChangeDuringCountIn();
     testCountInBlockSizeDoesNotChangeOutput();
+
+    testPauseFreezesThePosition();
+    testPauseLetsTheSoundingClickFinish();
+    testPauseOnABeatPlaysItOnce();
+    testTempoChangeWhilePausedAppliesOnResume();
+    testPauseDuringCountInContinuesIt();
+    testPlayWhilePausedStartsOver();
+    testPauseAndResumeOnlyWhileRunning();
 
     if (failures == 0) {
         std::printf("All tickwave tests passed\n");

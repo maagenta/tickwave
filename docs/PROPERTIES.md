@@ -6,7 +6,7 @@ defecto, sus restricciones y cuándo se aplican los cambios. Los límites coinci
 
 | Objeto | Cabecera | Responsabilidad |
 |---|---|---|
-| `tickwave::Metronome` | `include/tickwave/Metronome.hpp` | **Cuándo suena**: tempo, ritmo, arranque y parada. Es el único objeto que usa la aplicación. |
+| `tickwave::Metronome` | `include/tickwave/Metronome.hpp` | **Cuándo suena**: tempo, ritmo, arranque, pausa y parada. Es el único objeto que usa la aplicación. |
 | `tickwave::Pattern` | `include/tickwave/Pattern.hpp` | **Qué suena en cada pulso**: el ritmo de un compás, escrito como lista. |
 | `tickwave::ClickLibrary` | `include/tickwave/ClickLibrary.hpp` | **Cómo suena**: sintetiza los clics y los mezcla en un buffer. Lo crea el `Metronome` internamente. |
 
@@ -58,13 +58,13 @@ Un ritmo es una lista entre corchetes con **entre 1 y 16 pulsos**. Cada elemento
 
 ## Parte B. `Metronome`
 
-El `Metronome` se crea sin argumentos y crea su propio `ClickLibrary` en `start()`.
+El `Metronome` se crea sin argumentos y crea su propio `ClickLibrary` en `play()`.
 
 ```cpp
 tickwave::Metronome met;                                // 120 BPM, [a, b, b, b]
 met.setPattern(tickwave::Pattern::parse("[a, b, b, b]"));
 met.setBpm(78);
-met.start();
+met.play();
 ```
 
 ### B.1 Ajustes
@@ -74,17 +74,18 @@ met.start();
 | `setBpm(int)` | `1..900` | `120` | En el **siguiente clic**. |
 | `setMicroBpm(int64)` | `1 000 000..900 000 000` (1–900 BPM) | `120 000 000` | En el **siguiente clic**. Para tempos fraccionarios, como el tempo %. |
 | `setPattern(Pattern)` | Ver Parte A | `[a, b, b, b]` | En el **siguiente clic**. |
-| `setSound(ClickConfig)` | Ver Parte C | Sonido por defecto | En el **siguiente `start()`**, porque `start()` crea un `ClickLibrary` nuevo. |
-| `setCountIn(CountInUnit, int)` | `Bars` o `Beats`; `1..99` | Apagado, `Bars`, `1` | En el **siguiente `start()`**. La enciende. |
-| `setCountIn(bool)` | — | `false` | En el **siguiente `start()`**. Apaga o enciende sin cambiar la unidad ni la longitud. |
+| `setSound(ClickConfig)` | Ver Parte C | Sonido por defecto | En el **siguiente `play()`**, porque `play()` crea un `ClickLibrary` nuevo. |
+| `setCountIn(CountInUnit, int)` | `Bars` o `Beats`; `1..99` | Apagado, `Bars`, `1` | En el **siguiente `play()`**. La enciende. |
+| `setCountIn(bool)` | — | `false` | En el **siguiente `play()`**. Apaga o enciende sin cambiar la unidad ni la longitud. |
 
 - `setBpm`, `setMicroBpm` y `setPattern` no lanzan excepciones. `setBpm` y `setMicroBpm`
   devuelven `false` si el valor está fuera de rango, y no cambian nada.
 - `setCountIn(CountInUnit, int)` devuelve `false` si el número está fuera de rango, y no cambia
   nada.
+- `setSound` lanza `std::invalid_argument` si el sonido no es válido (ver Parte C).
 - En compases, el primer pulso de cada compás suena con el acento y el resto con el pulso. En
   pulsos, todos suenan con el pulso. No sigue el `Pattern`: ni sus silencios ni sus subdivisiones.
-- Un compás de la cuenta dura lo que el `Pattern` en `start()`. Un `Pattern` nuevo durante la cuenta
+- Un compás de la cuenta dura lo que el `Pattern` en `play()`. Un `Pattern` nuevo durante la cuenta
   no la cambia, y empieza a sonar en el compás 1.
 - Si se llaman varias veces antes de que se apliquen, gana el último valor.
 - La velocidad (BPM) está en el **siguiente clic**: el clic siguiente se coloca a la nueva
@@ -103,11 +104,24 @@ Lo último pedido (puede que todavía no suene):
 
 | Método | Efecto |
 |---|---|
-| `start()` | Crea el `ClickLibrary` con el sonido actual y empieza desde el primer pulso, o desde la cuenta previa si está encendida. |
-| `stop()` | Detiene y descarta los clics que aún suenan. La salida queda en silencio hasta `start()`. |
-| `isRunning()` | `true` entre `start()` y `stop()`. |
+| `play()` | Crea el `ClickLibrary` con el sonido actual y empieza desde el primer pulso, o desde la cuenta previa si está encendida. Siempre desde el principio, también en pausa. |
+| `pause()` | Congela la posición: los clics que sonaban terminan y no suena nada nuevo. No hace nada si está parado. |
+| `resume()` | Sigue desde donde quedó la pausa, sin cuenta previa. No hace nada si no está en pausa. |
+| `stop()` | Detiene y descarta los clics que aún suenan. La salida queda en silencio hasta `play()`. |
+| `isRunning()` | `true` entre `play()` y `stop()`, también en pausa. |
+| `isPaused()` | `true` entre `pause()` y `resume()`, `play()` o `stop()`. |
 | `render(float* dst, size_t frames)` | Sobrescribe `dst` con `frames` muestras mono. Acepta bloques de cualquier tamaño. |
 | `framesForTicks(ticks, microBpm, sampleRate)` | Frame exacto de una posición en ticks (ver B.4). |
+
+La pausa:
+
+- En pausa, `render` solo termina los clics que ya sonaban. La posición no avanza, así que tras
+  `resume()` el siguiente clic suena donde habría sonado: ni antes, ni dos veces, aunque la pausa
+  caiga justo en un pulso (REQUIREMENTS EN-7).
+- Un cambio de tempo o de ritmo hecho en pausa se aplica en el siguiente clic tras `resume()`,
+  como si se hubiera hecho en ese momento.
+- `pause()` funciona también durante la cuenta previa, que al reanudar sigue donde estaba. La app
+  decide cuándo ofrecer la pausa: UI-SPEC §3 no la ofrece durante la cuenta previa.
 
 ### B.3 Cómo cambia el ritmo mientras suena
 
@@ -116,11 +130,13 @@ El cambio se aplica en el siguiente clic. Los clics ya sonados no cambian.
 Cuando cambia el número de pulsos o la agrupación, los pulsos siguientes se cuentan desde
 el inicio del compás que estaba sonando.
 
-Ejemplo: se pasa de 7 pulsos a 3, justo después del pulso 4 (el 5.º).
+Ejemplo: se pasa de 7 pulsos a 3. El cambio se aplica en el siguiente clic, que es el pulso 6
+(índice 5, marcado). Los compases nuevos se cuentan desde el inicio del compás que sonaba
+([ADR-0017](../../docs/adr/0017-rhythm-changes-at-next-click.md)).
 
 ```
-antes:   a b b b b [b] b          ([b] es el que se toca ahora)
-después: | a b b | b [b] b | ...  (los compases nuevos se cuentan desde el inicio del antiguo)
+antes:   a b b b b [b] b          ([b] es el pulso 6, el siguiente en sonar)
+después: | a b b | b b [b] | a b b | ...  (el pulso 6 es el 3.º de su compás nuevo)
 ```
 
 El tempo no cambia con el ritmo: la distancia entre el clic siguiente y el anterior sigue
@@ -134,20 +150,23 @@ siendo la del tempo.
   tempo), con aritmética entera exacta. El error no se acumula.
 - `framesForTicks` no se desborda para frecuencias de muestreo hasta 192 kHz y más de mil
   millones de pulsos seguidos sin cambiar el tempo.
-- Requisito de referencia: TESTING.md pide exactitud tras un millón de compases a 137 BPM.
+- Requisito de referencia: TESTING.md §2.1 pide exactitud tras un millón de compases a 137 BPM. La
+  librería no conoce el compás; `testFramesForTicksIsExact` prueba un millón de **pulsos** a 137 BPM,
+  con la misma aritmética.
 
 ### B.5 Hilos
 
 | Quién llama | Métodos |
 |---|---|
-| Hilo de control (UI) | `setBpm`, `setMicroBpm`, `setPattern`, `setSound`, `setCountIn`, `start`, `stop`, y los getters. |
+| Hilo de control (UI) | `setBpm`, `setMicroBpm`, `setPattern`, `setSound`, `setCountIn`, `play`, `pause`, `resume`, `stop`, y los getters. |
 | Hilo de audio | `render`. |
 
-- `setBpm`, `setMicroBpm`, `setPattern` y `setCountIn` son seguros mientras suena.
-- **`start()` y `stop()` no pueden ejecutarse a la vez que `render()`.** Si la UI los llama
+- `setBpm`, `setMicroBpm`, `setPattern`, `setCountIn`, `pause` y `resume` son seguros mientras
+  suena.
+- **`play()` y `stop()` no pueden ejecutarse a la vez que `render()`.** Si la UI los llama
   directamente, hay que enviarlos al hilo de audio.
 - `render` no reserva memoria y no espera a ningún bloqueo. La única reserva (el
-  `ClickLibrary`) ocurre en `start()`.
+  `ClickLibrary`) ocurre en `play()`.
 
 ### B.6 Límites internos
 
@@ -222,10 +241,10 @@ sonido.sampleRate = 44100;
 sonido.accentHz   = 2000.0f;   // acento más agudo
 
 tickwave::Metronome met;
-met.setSound(sonido);                                              // al siguiente start()
+met.setSound(sonido);                                              // al siguiente play()
 met.setPattern(tickwave::Pattern::parse("[abc, [b,c,c], b, [b,s,c]]"));
 met.setBpm(96);
-met.start();
+met.play();
 
 // En el hilo de audio, en cada bloque:
 met.render(bloque, frames);
@@ -233,4 +252,6 @@ met.render(bloque, frames);
 // En la UI, mientras suena:
 met.setBpm(84);                                                    // al siguiente clic
 met.setPattern(tickwave::Pattern::parse("[a, b, b]"));             // al siguiente clic
+met.pause();                                                       // se queda donde está
+met.resume();                                                      // sigue desde ahí
 ```

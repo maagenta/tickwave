@@ -25,22 +25,27 @@ No hay acento automático: suena como acento lo que escribas con `a`.
 tickwave::Metronome met;                                  // 120 BPM, [a, b, b, b]
 met.setPattern(tickwave::Pattern::parse("[a, [b,c,c], b, [b,s,c]]"));
 met.setBpm(78);                                           // 1 a 900 pulsos por minuto
-met.start();                                              // crea el sonido y empieza
+met.play();                                               // crea el sonido y empieza
 
 // En el hilo de audio, en cada bloque de `frames` muestras:
 met.render(bloque, frames);
 
+met.pause();                                              // se queda donde está
+met.resume();                                             // sigue desde ahí, sin cuenta previa
 met.stop();
 ```
 
 - `setBpm` (pulsos por minuto, 1–900) y `setPattern` se aplican en el **siguiente clic**.
 - `setMicroBpm` acepta tempos fraccionarios (BPM × 1 000 000), por ejemplo para el tempo %.
-- `setSound` define el sonido y se aplica en el siguiente `start()`.
-- `setCountIn` define la cuenta previa y se aplica en el siguiente `start()`:
+- `setSound` define el sonido y se aplica en el siguiente `play()`.
+- `setCountIn` define la cuenta previa y se aplica en el siguiente `play()`:
   `setCountIn(CountInUnit::Bars, 2)` o `setCountIn(CountInUnit::Beats, 4)`, de 1 a 99.
   `setCountIn(false)` la apaga y `setCountIn(true)` la vuelve a encender con el mismo valor.
   En compases se acentúa el primer pulso de cada compás; en pulsos, ninguno.
-- `start()` y `stop()` no pueden llamarse a la vez que `render()`.
+- `play()` empieza siempre desde el principio, también en pausa. `pause()` congela la
+  posición: los clics que sonaban terminan y no suena nada nuevo. `resume()` sigue desde ahí,
+  sin cuenta previa.
+- `play()` y `stop()` no pueden llamarse a la vez que `render()`; `pause()` y `resume()` sí.
 - Si varios sonidos suenan a la vez, se suman. La suma puede pasar de 1,0; la salida
   debe limitarla.
 
@@ -56,6 +61,7 @@ ctest --test-dir build --output-on-failure
 
 ## Nota sobre la arquitectura
 
-`docs/ADR-0001` y `docs/ENGINE.md` del proyecto principal describen un motor 100 % Kotlin
-sin NDK. Esta librería es una alternativa en C++ solicitada aparte y no sustituye
-ese diseño hasta que se decida formalmente.
+El proyecto principal decide que el motor de audio es esta biblioteca C++17
+([ADR-0016](../docs/adr/0016-cpp-audio-engine.md)). Sustituye a
+[ADR-0001](../docs/adr/0001-pure-kotlin-audio-engine.md), que fijaba un motor en Kotlin.
+El contrato del motor está en [ENGINE.md](../docs/ENGINE.md).

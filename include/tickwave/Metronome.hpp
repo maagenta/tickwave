@@ -15,17 +15,17 @@ namespace tickwave {
 // What a count-in is measured in.
 enum class CountInUnit { Bars, Beats };
 
-// Plays a Pattern at a tempo. It creates the ClickLibrary it uses in start().
+// Plays a Pattern at a tempo. It creates the ClickLibrary it uses in play().
 //
 // Threads:
-//   - Control thread: setBpm, setMicroBpm, setPattern, setSound, setCountIn, start, stop,
-//     getters.
+//   - Control thread: setBpm, setMicroBpm, setPattern, setSound, setCountIn, play, pause,
+//     resume, stop, getters.
 //   - Audio thread: render().
 // The tempo applies at the next click. The pattern also applies at the next click,
 // and the bar grouping is counted from the bar that is sounding. setSound applies at
-// the next start(), because start() creates a new ClickLibrary. setCountIn also applies
-// at the next start(), because a count-in only happens there.
-// start() and stop() must not run while render() is running.
+// the next play(), because play() creates a new ClickLibrary. setCountIn also applies
+// at the next play(), because a count-in only happens there.
+// play() and stop() must not run while render() is running. pause() and resume() may.
 class Metronome {
 public:
     // Tempo limits from DOMAIN.md (Tempo.MIN and Tempo.ABSOLUTE_MAX). The app's
@@ -60,7 +60,7 @@ public:
 
     // Clicks played before bar 1, off by default. In bars, the first beat of each bar is
     // accented and the rest are plain beats, whatever the pattern says; a bar is as long
-    // as the pattern at start(). In beats, all are plain beats. Counts 1..99.
+    // as the pattern at play(). In beats, all are plain beats. Counts 1..99.
     // Turns the count-in on. Returns false and changes nothing if n is out of range.
     bool setCountIn(CountInUnit unit, int n) noexcept;
 
@@ -72,11 +72,26 @@ public:
     const Pattern& pattern() const noexcept { return requestedPattern_; }
     const ClickConfig& sound() const noexcept { return sound_; }
 
-    // Creates a ClickLibrary from the current sound and starts from the first beat, or
-    // from the count-in if it is on.
-    void start();
+    // Creates a ClickLibrary from the current sound and plays from the first beat, or
+    // from the count-in if it is on. Always from the beginning, also when paused.
+    void play();
+
+    // Keeps the position: nothing new sounds, and the clicks that were sounding finish.
+    // Does nothing when stopped. Safe while render() runs.
+    void pause() noexcept;
+
+    // Goes on from where pause() left it, with no count-in. Does nothing unless paused.
+    // Safe while render() runs.
+    void resume() noexcept;
+
+    // Stops and discards the clicks that are sounding. Silent until the next play().
     void stop() noexcept;
+
+    // true between play() and stop(), paused or not.
     bool isRunning() const noexcept { return running_; }
+
+    // true between pause() and resume(), play() or stop().
+    bool isPaused() const noexcept { return paused_.load(std::memory_order_acquire); }
 
     // Audio thread. Overwrites dst with `frames` mono samples. Silent when stopped.
     void render(float* dst, std::size_t frames) noexcept;
@@ -102,6 +117,7 @@ private:
     void takePending() noexcept;
     void switchPattern(std::int64_t beat) noexcept;
     void addVoice(ClickType type, std::int64_t frame) noexcept;
+    void mixVoices(float* dst, std::size_t frames) noexcept;
 
     // Control thread.
     std::int64_t requestedMicroBpm_ = 120000000;
@@ -116,6 +132,7 @@ private:
     std::mutex patternMutex_;
     Pattern pendingPattern_;  // guarded by patternMutex_
     std::atomic<bool> patternDirty_{false};
+    std::atomic<bool> paused_{false};  // read once per block
 
     // Audio thread.
     std::unique_ptr<ClickLibrary> clicks_;

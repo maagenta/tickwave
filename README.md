@@ -31,7 +31,7 @@ met.play();                                               // crea el sonido y em
 met.render(bloque, frames);
 
 met.pause();                                              // se queda donde está
-met.resume();                                             // sigue desde ahí, sin cuenta previa
+met.resume();                                             // sigue desde ahí, sin cuenta atrás
 met.stop();
 ```
 
@@ -42,18 +42,18 @@ met.stop();
   de tempo se vuelve a escalar con el porcentaje activo. `tempoAfterPercent()` da el tempo que
   suena; puede pasar del máximo de la app, pero no de 900 BPM.
 - `setSound` define el sonido y se aplica en el siguiente `play()`.
-- `setCountIn` define la cuenta previa y se aplica en el siguiente `play()`:
+- `setCountIn` define la cuenta atrás y se aplica en el siguiente `play()`:
   `setCountIn(CountInUnit::Bars, 2)` o `setCountIn(CountInUnit::Beats, 4)`, de 1 a 99.
   `setCountIn(false)` la apaga y `setCountIn(true)` la vuelve a encender con el mismo valor.
   En compases se acentúa el primer pulso de cada compás; en pulsos, ninguno.
 - `play()` empieza siempre desde el principio, también en pausa. `pause()` congela la
   posición: los clics que sonaban terminan y no suena nada nuevo. `resume()` sigue desde ahí,
-  sin cuenta previa.
+  sin cuenta atrás.
 - `play()` y `stop()` no pueden llamarse a la vez que `render()`; `pause()` y `resume()` sí.
-- Si varios sonidos suenan a la vez, se suman. La suma puede pasar de 1,0; la salida
-  debe limitarla.
+- Si varios sonidos suenan a la vez, se suman. La suma puede pasar de 1,0: el limitador que la
+  dejará en ±1,0 todavía no existe (C5 en la referencia).
 
-La referencia completa de propiedades está en [docs/PROPERTIES.md](docs/PROPERTIES.md).
+La referencia completa de propiedades y métodos está en [docs/PROPERTIES-1.md](docs/PROPERTIES-1.md).
 
 ## Compilar y probar
 

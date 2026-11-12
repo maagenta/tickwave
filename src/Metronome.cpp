@@ -39,20 +39,34 @@ std::int64_t Metronome::framesForTicks(std::int64_t ticks, std::int64_t microBpm
     return beats * whole + carry + fraction;
 }
 
-bool Metronome::setBpm(int bpm) noexcept {
-    if (bpm < kMinBpm || bpm > kMaxBpm) {
+bool Metronome::setTempo(std::int64_t tempo) noexcept {
+    if (tempo < kMinTempo || tempo > kMaxTempo) {
         return false;
     }
-    return setMicroBpm(static_cast<std::int64_t>(bpm) * 1000000);
+    requestedMicroBpm_ = tempo;
+    publishTempo();
+    return true;
 }
 
-bool Metronome::setMicroBpm(std::int64_t microBpm) noexcept {
-    if (microBpm < kMinMicroBpm || microBpm > kMaxMicroBpm) {
+bool Metronome::setTempoPercent(int percent) noexcept {
+    if (percent < kMinTempoPercent || percent > kMaxTempoPercent) {
         return false;
     }
-    requestedMicroBpm_ = microBpm;
-    pendingMicroBpm_.store(microBpm, std::memory_order_release);
+    tempoPercent_ = percent;
+    publishTempo();
     return true;
+}
+
+std::int64_t Metronome::tempoAfterPercent() const noexcept {
+    // At most 900 000 000 × 200: far inside int64.
+    const std::int64_t scaled = requestedMicroBpm_ * tempoPercent_ / 100;
+    return std::clamp(scaled, kMinTempo, kMaxTempo);
+}
+
+void Metronome::publishTempo() noexcept {
+    // Every change of the tempo or of the percentage goes through here, so the tempo that
+    // sounds is always recalculated from both. The audio thread takes it at the next click.
+    pendingMicroBpm_.store(tempoAfterPercent(), std::memory_order_release);
 }
 
 void Metronome::setPattern(const Pattern& pattern) {
@@ -90,7 +104,7 @@ void Metronome::play() {
 
     // Play what was requested, so nothing waiting from before is applied twice.
     pattern_ = requestedPattern_;
-    microBpm_ = requestedMicroBpm_;
+    microBpm_ = tempoAfterPercent();
     pendingMicroBpm_.store(0, std::memory_order_relaxed);
     heldMicroBpm_ = 0;
     patternDirty_.store(false, std::memory_order_relaxed);

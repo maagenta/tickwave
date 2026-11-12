@@ -35,7 +35,7 @@ tickwave::ClickConfig slowClickConfig() {
 void configure(tickwave::Metronome& m, const char* pattern, int bpm) {
     m.setSound(slowClickConfig());
     m.setPattern(tickwave::Pattern::parse(pattern));
-    m.setBpm(bpm);
+    m.setTempo(tickwave::bpm(bpm));
 }
 
 std::vector<float> renderAll(tickwave::Metronome& m, std::size_t total, std::size_t block) {
@@ -318,12 +318,80 @@ void testFractionalTempo() {
     tickwave::Metronome m;
     m.setSound(slowClickConfig());
     m.setPattern(tickwave::Pattern::parse("[a]"));
-    CHECK(m.setMicroBpm(1500000));
+    CHECK(m.setTempo(1500000));
     m.play();
     const auto out = renderAll(m, 40002, 40002);
     const tickwave::ClickLibrary ref(slowClickConfig());
     CHECK(out[1] == ref.samples(tickwave::ClickType::Accent)[1]);
     CHECK(out[40001] == ref.samples(tickwave::ClickType::Accent)[1]);
+}
+
+void testTempoPercentScalesTheTempo() {
+    // 120 BPM at 50 %: 60 BPM, one beat every 1000 frames at 1000 Hz.
+    tickwave::Metronome m;
+    configure(m, "[a]", 120);
+    CHECK(m.setTempoPercent(50));
+    CHECK(m.tempo() == 120000000);            // the tempo as set does not change
+    CHECK(m.tempoAfterPercent() == 60000000);
+    m.play();
+    const auto out = renderAll(m, 1002, 1002);
+    const tickwave::ClickLibrary ref(slowClickConfig());
+    CHECK(out[1] == ref.samples(tickwave::ClickType::Accent)[1]);
+    CHECK(out[501] == 0.0f);                     // no click at 500, as 120 BPM would give
+    CHECK(out[1001] == ref.samples(tickwave::ClickType::Accent)[1]);
+}
+
+void testTempoPercentKeepsDecimals() {
+    // 90 % of 137 BPM is 123.3 BPM exactly.
+    tickwave::Metronome m;
+    CHECK(m.setTempo(tickwave::bpm(137)));
+    CHECK(m.setTempoPercent(90));
+    CHECK(m.tempoAfterPercent() == 123300000);
+}
+
+void testTempoChangeIsRecalculatedWithThePercent() {
+    // With 50 % on, a new tempo plays at half: 240 BPM → 120 BPM, as the speed trainer needs.
+    tickwave::Metronome m;
+    configure(m, "[a]", 120);
+    CHECK(m.setTempoPercent(50));
+    CHECK(m.setTempo(tickwave::bpm(240)));
+    CHECK(m.tempoAfterPercent() == 120000000);
+    m.play();
+    const auto out = renderAll(m, 502, 502);
+    const tickwave::ClickLibrary ref(slowClickConfig());
+    CHECK(out[501] == ref.samples(tickwave::ClickType::Accent)[1]);   // a beat every 500 frames
+}
+
+void testTempoPercentChangeLandsOnNextClick() {
+    // As testTempoChangeLandsOnNextClick, through the percentage: 60 BPM, then 200 % at 1500.
+    tickwave::Metronome m;
+    configure(m, "[a]", 60);
+    m.play();
+    renderAll(m, 1500, 1500);
+    CHECK(m.setTempoPercent(200));
+    const auto out = renderAll(m, 1000, 1000);
+    const tickwave::ClickLibrary ref(slowClickConfig());
+    CHECK(out[1] == ref.samples(tickwave::ClickType::Accent)[1]);    // click at 1500
+    CHECK(out[501] == ref.samples(tickwave::ClickType::Accent)[1]);  // click at 2000
+}
+
+void testTempoPercentLimits() {
+    tickwave::Metronome m;
+    CHECK(m.tempoPercent() == 100);
+    CHECK(!m.setTempoPercent(9));
+    CHECK(!m.setTempoPercent(201));
+    CHECK(m.tempoPercent() == 100);
+    CHECK(m.setTempoPercent(10));
+    CHECK(m.setTempoPercent(200));
+
+    // It may pass the app's maximum BPM, but never what the engine can play.
+    CHECK(m.setTempo(tickwave::bpm(300)));
+    CHECK(m.tempoAfterPercent() == 600000000);     // 600 BPM, above a 300 BPM maximum
+    CHECK(m.setTempo(tickwave::bpm(900)));
+    CHECK(m.tempoAfterPercent() == tickwave::Metronome::kMaxTempo);
+    CHECK(m.setTempoPercent(10));
+    CHECK(m.setTempo(tickwave::bpm(1)));
+    CHECK(m.tempoAfterPercent() == tickwave::Metronome::kMinTempo);
 }
 
 void testTempoChangeLandsOnNextClick() {
@@ -333,7 +401,7 @@ void testTempoChangeLandsOnNextClick() {
     configure(m, "[a]", 60);
     m.play();
     renderAll(m, 1500, 1500);
-    CHECK(m.setBpm(120));
+    CHECK(m.setTempo(tickwave::bpm(120)));
     const auto out = renderAll(m, 1000, 1000);
     const tickwave::ClickLibrary ref(slowClickConfig());
 
@@ -348,7 +416,7 @@ void testTempoChangeIsNotLaterThanNow() {
     configure(m, "[a]", 60);
     m.play();
     renderAll(m, 1200, 1200);
-    CHECK(m.setBpm(400));
+    CHECK(m.setTempo(tickwave::bpm(400)));
     const auto out = renderAll(m, 1000, 1000);
     const tickwave::ClickLibrary ref(slowClickConfig());
 
@@ -438,7 +506,7 @@ void testPatternSetBeforePlay() {
     tickwave::Metronome m;
     m.setSound(slowClickConfig());
     m.setPattern(tickwave::Pattern::parse("[a, s]"));
-    m.setBpm(60);
+    m.setTempo(tickwave::bpm(60));
     m.play();
     const auto out = renderAll(m, 2001, 2001);
     const tickwave::ClickLibrary ref(slowClickConfig());
@@ -449,14 +517,14 @@ void testPatternSetBeforePlay() {
 
 void testTempoLimitsMatchDocs() {
     tickwave::Metronome m;
-    CHECK(!m.setBpm(0));
-    CHECK(!m.setBpm(901));
-    CHECK(m.setBpm(900));
-    CHECK(m.microBpm() == 900000000);
-    CHECK(!m.setMicroBpm(999999));           // below 1 BPM
-    CHECK(!m.setMicroBpm(900000001));        // above 900 BPM
-    CHECK(m.setMicroBpm(1000000));
-    CHECK(m.microBpm() == 1000000);
+    CHECK(!m.setTempo(tickwave::bpm(0)));
+    CHECK(!m.setTempo(tickwave::bpm(901)));
+    CHECK(m.setTempo(tickwave::bpm(900)));
+    CHECK(m.tempo() == 900000000);
+    CHECK(!m.setTempo(999999));           // below 1 BPM
+    CHECK(!m.setTempo(900000001));        // above 900 BPM
+    CHECK(m.setTempo(1000000));
+    CHECK(m.tempo() == 1000000);
 }
 
 void testInvalidSoundThrows() {
@@ -626,7 +694,7 @@ void testTempoChangeDuringCountIn() {
     CHECK(m.setCountIn(tickwave::CountInUnit::Beats, 2));
     m.play();
     renderAll(m, 500, 500);
-    m.setBpm(120);
+    m.setTempo(tickwave::bpm(120));
     const auto out = renderAll(m, 600, 600);
     checkClick(out, 0, tickwave::ClickType::Beat);
     checkClick(out, 500, tickwave::ClickType::Accent);  // bar 1
@@ -716,7 +784,7 @@ void testTempoChangeWhilePausedAppliesOnResume() {
     m.play();
     renderAll(m, 1500, 1500);
     m.pause();
-    CHECK(m.setBpm(120));
+    CHECK(m.setTempo(tickwave::bpm(120)));
     renderAll(m, 800, 800);
     m.resume();
     const auto out = renderAll(m, 1000, 1000);
@@ -797,6 +865,11 @@ int main() {
     testNoDriftOverLongRun();
     testFramesForTicksIsExact();
     testFractionalTempo();
+    testTempoPercentScalesTheTempo();
+    testTempoPercentKeepsDecimals();
+    testTempoChangeIsRecalculatedWithThePercent();
+    testTempoPercentChangeLandsOnNextClick();
+    testTempoPercentLimits();
     testTempoChangeLandsOnNextClick();
     testTempoChangeIsNotLaterThanNow();
     testPatternChangeLandsOnNextClick();

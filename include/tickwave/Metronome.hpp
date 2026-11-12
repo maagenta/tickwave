@@ -15,11 +15,17 @@ namespace tickwave {
 // What a count-in is measured in.
 enum class CountInUnit { Bars, Beats };
 
+// A tempo in micro-BPM (BPM × 1 000 000), the unit of every tempo in tickwave:
+// bpm(120) == 120 000 000. For a fractional tempo, write the micro-BPM: 123 300 000.
+constexpr std::int64_t bpm(std::int64_t beatsPerMinute) noexcept {
+    return beatsPerMinute * 1000000;
+}
+
 // Plays a Pattern at a tempo. It creates the ClickLibrary it uses in play().
 //
 // Threads:
-//   - Control thread: setBpm, setMicroBpm, setPattern, setSound, setCountIn, play, pause,
-//     resume, stop, getters.
+//   - Control thread: setTempo, setTempoPercent, setPattern, setSound, setCountIn, play,
+//     pause, resume, stop, getters.
 //   - Audio thread: render().
 // The tempo applies at the next click. The pattern also applies at the next click,
 // and the bar grouping is counted from the bar that is sounding. setSound applies at
@@ -30,10 +36,12 @@ class Metronome {
 public:
     // Tempo limits from DOMAIN.md (Tempo.MIN and Tempo.ABSOLUTE_MAX). The app's
     // default ceiling is 300 BPM; the app applies its own preference on top.
-    static constexpr int kMinBpm = 1;
-    static constexpr int kMaxBpm = 900;
-    static constexpr std::int64_t kMinMicroBpm = 1000000;    // 1 BPM
-    static constexpr std::int64_t kMaxMicroBpm = 900000000;  // 900 BPM
+    static constexpr std::int64_t kMinTempo = bpm(1);
+    static constexpr std::int64_t kMaxTempo = bpm(900);
+
+    // Tempo % buttons (TP-9).
+    static constexpr int kMinTempoPercent = 10;
+    static constexpr int kMaxTempoPercent = 200;
 
     // Count-in length, in bars or beats (TM-5).
     static constexpr int kMinCountIn = 1;
@@ -45,12 +53,14 @@ public:
     Metronome(const Metronome&) = delete;
     Metronome& operator=(const Metronome&) = delete;
 
-    // Whole beats per minute, 1..900. Returns false and changes nothing if out of range.
-    bool setBpm(int bpm) noexcept;
+    // Tempo in micro-BPM, 1..900 BPM: setTempo(bpm(120)), or setTempo(123300000) for 123.3.
+    // Returns false and changes nothing if out of range.
+    bool setTempo(std::int64_t tempo) noexcept;
 
-    // Tempo in micro-BPM (BPM × 1 000 000), for fractional tempos such as tempo %.
-    // Returns false and changes nothing if the value is outside 1..900 BPM.
-    bool setMicroBpm(std::int64_t microBpm) noexcept;
+    // Scales the tempo for practice, 10..200 %; 100 plays the tempo as set. The tempo that
+    // sounds is tempoAfterPercent(), recalculated whenever the tempo or the percentage changes,
+    // and applied at the next click. Returns false and changes nothing if out of range.
+    bool setTempoPercent(int percent) noexcept;
 
     // Rhythm of one bar. Copies the pattern; the audio thread does not allocate.
     void setPattern(const Pattern& pattern);
@@ -68,7 +78,12 @@ public:
     void setCountIn(bool enabled) noexcept;
 
     // Values as last requested. The sound in use may still be the previous one.
-    std::int64_t microBpm() const noexcept { return requestedMicroBpm_; }
+    std::int64_t tempo() const noexcept { return requestedMicroBpm_; }  // the tempo as set
+    int tempoPercent() const noexcept { return tempoPercent_; }
+
+    // tempo() × tempoPercent() / 100, in micro-BPM. It can pass the app's maximum BPM; it
+    // only stays inside what the engine can play, 1..900 BPM.
+    std::int64_t tempoAfterPercent() const noexcept;
     const Pattern& pattern() const noexcept { return requestedPattern_; }
     const ClickConfig& sound() const noexcept { return sound_; }
 
@@ -113,6 +128,7 @@ private:
     };
     static constexpr std::size_t kMaxVoices = 64;
 
+    void publishTempo() noexcept;
     Click nextClickAfter(std::int64_t last) const noexcept;
     void takePending() noexcept;
     void switchPattern(std::int64_t beat) noexcept;
@@ -121,6 +137,7 @@ private:
 
     // Control thread.
     std::int64_t requestedMicroBpm_ = 120000000;
+    int tempoPercent_ = 100;
     Pattern requestedPattern_;
     ClickConfig sound_;
     bool countInEnabled_ = false;

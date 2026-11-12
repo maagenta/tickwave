@@ -24,7 +24,7 @@ No hay acento automático: suena como acento lo que escribas con `a`.
 
 tickwave::Metronome met;                                  // 120 BPM, [a, b, b, b]
 met.setPattern(tickwave::Pattern::parse("[a, [b,c,c], b, [b,s,c]]"));
-met.setBpm(78);                                           // 1 a 900 pulsos por minuto
+met.setTempo(tickwave::bpm(78));                          // 1 a 900 pulsos por minuto
 met.play();                                               // crea el sonido y empieza
 
 // En el hilo de audio, en cada bloque de `frames` muestras:
@@ -35,8 +35,12 @@ met.resume();                                             // sigue desde ahí, s
 met.stop();
 ```
 
-- `setBpm` (pulsos por minuto, 1–900) y `setPattern` se aplican en el **siguiente clic**.
-- `setMicroBpm` acepta tempos fraccionarios (BPM × 1 000 000), por ejemplo para el tempo %.
+- `setTempo` (micro-BPM: `bpm(78)` son 78 BPM, de 1 a 900) y `setPattern` se aplican en el **siguiente clic**.
+- `setTempo` admite decimales: `setTempo(123300000)` son 123,3 BPM.
+- `setTempoPercent` (10–200 %) escala el tempo para practicar: `setTempo(bpm(137))` y
+  `setTempoPercent(90)` suenan a 123,3 BPM. Se aplica en el **siguiente clic**, y cada cambio
+  de tempo se vuelve a escalar con el porcentaje activo. `tempoAfterPercent()` da el tempo que
+  suena; puede pasar del máximo de la app, pero no de 900 BPM.
 - `setSound` define el sonido y se aplica en el siguiente `play()`.
 - `setCountIn` define la cuenta previa y se aplica en el siguiente `play()`:
   `setCountIn(CountInUnit::Bars, 2)` o `setCountIn(CountInUnit::Beats, 4)`, de 1 a 99.
@@ -65,3 +69,8 @@ El proyecto principal decide que el motor de audio es esta biblioteca C++17
 ([ADR-0016](../docs/adr/0016-cpp-audio-engine.md)). Sustituye a
 [ADR-0001](../docs/adr/0001-pure-kotlin-audio-engine.md), que fijaba un motor en Kotlin.
 El contrato del motor está en [ENGINE.md](../docs/ENGINE.md).
+
+tickwave solo hace sonido ([ADR-0021](../docs/adr/0021-sound-only-engine.md)): decide en qué frame
+suena cada clic y lo escribe ahí. Lo que se ve mientras suena (luces, contadores, tiempos, lo que
+falta de la cuenta atrás) lo calcula la app a partir de los frames que han sonado. Para eso
+tickwave escribirá marcas: desde qué frame rige cada tempo y cada ritmo. Todavía no existen.

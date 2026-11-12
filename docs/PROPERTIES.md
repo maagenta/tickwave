@@ -63,7 +63,7 @@ El `Metronome` se crea sin argumentos y crea su propio `ClickLibrary` en `play()
 ```cpp
 tickwave::Metronome met;                                // 120 BPM, [a, b, b, b]
 met.setPattern(tickwave::Pattern::parse("[a, b, b, b]"));
-met.setBpm(78);
+met.setTempo(tickwave::bpm(78));
 met.play();
 ```
 
@@ -71,14 +71,14 @@ met.play();
 
 | Método | Restricción | Por defecto | Cuándo se aplica |
 |---|---|---|---|
-| `setBpm(int)` | `1..900` | `120` | En el **siguiente clic**. |
-| `setMicroBpm(int64)` | `1 000 000..900 000 000` (1–900 BPM) | `120 000 000` | En el **siguiente clic**. Para tempos fraccionarios, como el tempo %. |
+| `setTempo(int64)` | `bpm(1)..bpm(900)`, en micro-BPM | `bpm(120)` = `120 000 000` | En el **siguiente clic**. Admite decimales: `123 300 000` es 123,3 BPM. |
+| `setTempoPercent(int)` | `10..200` | `100` | En el **siguiente clic**. El tempo que suena es `tempoAfterPercent()` = tempo × % / 100, acotado a 1–900 BPM (puede pasar del máximo de la app). Se recalcula con cada cambio de tempo o de porcentaje. |
 | `setPattern(Pattern)` | Ver Parte A | `[a, b, b, b]` | En el **siguiente clic**. |
 | `setSound(ClickConfig)` | Ver Parte C | Sonido por defecto | En el **siguiente `play()`**, porque `play()` crea un `ClickLibrary` nuevo. |
 | `setCountIn(CountInUnit, int)` | `Bars` o `Beats`; `1..99` | Apagado, `Bars`, `1` | En el **siguiente `play()`**. La enciende. |
 | `setCountIn(bool)` | — | `false` | En el **siguiente `play()`**. Apaga o enciende sin cambiar la unidad ni la longitud. |
 
-- `setBpm`, `setMicroBpm` y `setPattern` no lanzan excepciones. `setBpm` y `setMicroBpm`
+- `setTempo`, `setTempoPercent` y `setPattern` no lanzan excepciones. `setTempo` y `setTempoPercent`
   devuelven `false` si el valor está fuera de rango, y no cambian nada.
 - `setCountIn(CountInUnit, int)` devuelve `false` si el número está fuera de rango, y no cambia
   nada.
@@ -96,7 +96,7 @@ Lo último pedido (puede que todavía no suene):
 
 | Método | Devuelve |
 |---|---|
-| `microBpm()` | `int64`, en micro-BPM |
+| `tempo()` | `int64`, en micro-BPM: el tempo pedido, sin el porcentaje |
 | `pattern()` | `const Pattern&` |
 | `sound()` | `const ClickConfig&` |
 
@@ -158,10 +158,10 @@ siendo la del tempo.
 
 | Quién llama | Métodos |
 |---|---|
-| Hilo de control (UI) | `setBpm`, `setMicroBpm`, `setPattern`, `setSound`, `setCountIn`, `play`, `pause`, `resume`, `stop`, y los getters. |
+| Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setSound`, `setCountIn`, `play`, `pause`, `resume`, `stop`, y los getters. |
 | Hilo de audio | `render`. |
 
-- `setBpm`, `setMicroBpm`, `setPattern`, `setCountIn`, `pause` y `resume` son seguros mientras
+- `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `pause` y `resume` son seguros mientras
   suena.
 - **`play()` y `stop()` no pueden ejecutarse a la vez que `render()`.** Si la UI los llama
   directamente, hay que enviarlos al hilo de audio.
@@ -223,11 +223,15 @@ Las funciones de mezcla **suman** el clic en el buffer; no reemplazan lo que hub
 
 | Propiedad | Estado | Dónde debería vivir |
 |---|---|---|
-| Volumen maestro | No existe | Salida, aplicando un factor sobre el buffer final. |
-| Limitador de salida | No existe | Salida, para la suma de sonidos simultáneos. |
-| Mute | No existe | Salida, o no llamar a `render`. |
-| Paneo izquierda/derecha | No existe | Salida estéreo. La librería genera solo mono. |
-| Salida PCM / dispositivo | No existe | Un objeto aparte que reciba los bloques de `render`. |
+| Volumen maestro | No existe | Al final de `render`: un factor sobre el bloque (ENGINE §5). |
+| Limitador de salida | No existe | Al final de `render`, para la suma de sonidos simultáneos (ENGINE §5). |
+| Mute | No existe | Al final de `render`: ganancia 0. `render` se sigue llamando, porque la pantalla sigue los frames que suenan, también en silencio (ADR-0021). |
+| Marcas: qué suena desde qué frame | No existe | En el `Metronome`, escritas por `render` en un anillo fijo (ENGINE §3, ADR-0021). |
+| Salida PCM / dispositivo | No es de tickwave | La salida, `:core:audio`: recibe los bloques mono de `render`, los pasa a estéreo, los lleva al altavoz y sabe qué frame se oye (ADR-0005, ADR-0021, ENGINE §6). |
+
+tickwave solo hace sonido. Lo que se ve mientras suena (luces, contadores, tiempos, lo que falta de
+la cuenta atrás) no es de la librería: lo calcula la app con las marcas y el frame que se oye
+([ENGINE.md §7](../../docs/ENGINE.md), [ADR-0021](../../docs/adr/0021-sound-only-engine.md)).
 
 ---
 
@@ -243,14 +247,14 @@ sonido.accentHz   = 2000.0f;   // acento más agudo
 tickwave::Metronome met;
 met.setSound(sonido);                                              // al siguiente play()
 met.setPattern(tickwave::Pattern::parse("[abc, [b,c,c], b, [b,s,c]]"));
-met.setBpm(96);
+met.setTempo(tickwave::bpm(96));
 met.play();
 
 // En el hilo de audio, en cada bloque:
 met.render(bloque, frames);
 
 // En la UI, mientras suena:
-met.setBpm(84);                                                    // al siguiente clic
+met.setTempo(tickwave::bpm(84));                                   // al siguiente clic
 met.setPattern(tickwave::Pattern::parse("[a, b, b]"));             // al siguiente clic
 met.pause();                                                       // se queda donde está
 met.resume();                                                      // sigue desde ahí

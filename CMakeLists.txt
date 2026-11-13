@@ -1,15 +1,47 @@
 cmake_minimum_required(VERSION 3.16)
-project(tickwave LANGUAGES CXX)
+project(tickwave LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(tickwave STATIC src/ClickLibrary.cpp src/Metronome.cpp src/Pattern.cpp)
+add_library(tickwave STATIC src/ClickLibrary.cpp src/Metronome.cpp src/Pattern.cpp src/PitchShift.cpp)
 target_include_directories(tickwave PUBLIC include)
+# Signalsmith Stretch: header-only, copied as is (third_party/signalsmith/README.md). SYSTEM, so
+# tickwave's strict warnings do not apply to code that is not ours. Only PitchShift.cpp uses it.
+target_include_directories(tickwave SYSTEM PRIVATE third_party/signalsmith)
 target_compile_options(tickwave PRIVATE -Wall -Wextra -Wpedantic)
+
+# stb_vorbis: Ogg Vorbis decoder, copied as is (third_party/stb_vorbis/README.md).
+# Built apart so tickwave's strict warnings do not apply to code that is not ours.
+add_library(stb_vorbis STATIC third_party/stb_vorbis/stb_vorbis.c)
+target_include_directories(stb_vorbis SYSTEM INTERFACE third_party/stb_vorbis)
+target_compile_definitions(stb_vorbis PUBLIC
+    STB_VORBIS_NO_STDIO               # reads from memory only
+    STB_VORBIS_NO_PUSHDATA_API        # decodes whole files only
+    STB_VORBIS_NO_INTEGER_CONVERSION) # float output only
+target_compile_options(stb_vorbis PRIVATE -w)
+if(NOT APPLE AND NOT WIN32)
+    target_link_libraries(stb_vorbis PRIVATE m)
+endif()
+
+# tickwave_ogg: optional. Turns an Ogg Vorbis file into mono floats; Metronome does not need it.
+add_library(tickwave_ogg STATIC src/OggDecoder.cpp)
+target_include_directories(tickwave_ogg PUBLIC include)
+target_link_libraries(tickwave_ogg PRIVATE stb_vorbis)
+target_compile_options(tickwave_ogg PRIVATE -Wall -Wextra -Wpedantic)
 
 enable_testing()
 add_executable(tickwave_tests tests/ClickLibraryTest.cpp)
 target_link_libraries(tickwave_tests PRIVATE tickwave)
 add_test(NAME click_library COMMAND tickwave_tests)
+
+add_executable(tickwave_pitch_tests tests/PitchShiftTest.cpp)
+target_link_libraries(tickwave_pitch_tests PRIVATE tickwave)
+add_test(NAME pitch_shift COMMAND tickwave_pitch_tests)
+
+add_executable(tickwave_ogg_tests tests/OggDecoderTest.cpp)
+target_link_libraries(tickwave_ogg_tests PRIVATE tickwave_ogg)
+target_compile_definitions(tickwave_ogg_tests PRIVATE
+    TICKWAVE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+add_test(NAME ogg_decoder COMMAND tickwave_ogg_tests)

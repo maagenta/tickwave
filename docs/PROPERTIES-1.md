@@ -109,17 +109,18 @@ Son fijas. El motor depende de ellas, y cambiarlas cambia el formato.
 
 | Propiedad | Descripción | Tipo y unidad | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
-| `sampleRate` | Frecuencia a la que el motor escribe; la da el dispositivo | Int, Hz | Frecuencia nativa del dispositivo (`PROPERTY_OUTPUT_SAMPLE_RATE`) | 44 100, 48 000, 96 000 (probados); hasta 192 000 | EN-2, ENGINE §6, TESTING §4 | Inicio | Sí: la recibe de la salida | Parcial: `ClickConfig.sampleRate`, por defecto 48 000 |
-| `framesPerBlock` | Frames que `render` escribe de una vez | Int, frames | Múltiplo de la ráfaga del dispositivo | Ráfagas de 96–256 frames | ENGINE §5, §6 | Inicio | Sí: la recibe de la salida, que elige el tamaño | Sí: el argumento `frames` de `render`, de cualquier tamaño |
+| `sampleRate` | Frecuencia a la que el motor escribe; la da el dispositivo | Int, Hz | Frecuencia nativa del dispositivo: la del stream de Oboe, que se abre sin pedir frecuencia (`getSampleRate()`) | 44 100, 48 000, 96 000 (probados); hasta 192 000 | EN-2, ENGINE §6, TESTING §4 | Inicio | Sí: la recibe de la salida | Parcial: `ClickConfig.sampleRate`, por defecto 48 000 |
+| `framesPerBlock` | Frames que la salida pide en cada llamada a `render` | Int, frames | Una ráfaga del dispositivo: Oboe llama una vez por ráfaga, y el número puede variar de una llamada a otra | Ráfagas de 96–256 frames | ENGINE §5, §6 | Inicio | Sí: la recibe de la salida, que elige el tamaño | Sí: el argumento `frames` de `render`, de cualquier tamaño |
 
-El motor escribe siempre un canal, mono (ENGINE §5). La salida (`:core:audio`) no es tickwave: pasa
-esos frames a estéreo y los lleva al altavoz (ENGINE §6). Lo que es solo suyo no está en esta
+El motor escribe siempre un canal, mono (ENGINE §5). La salida (`:core:audio`, con Oboe, [ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) no
+es tickwave: tiene el hilo de audio, llama a `render` en cada bloque, pasa esos frames a estéreo y
+los lleva al altavoz (ENGINE §6). Lo que es solo suyo no está en esta
 lista, porque el motor no lo usa:
 
 - el búfer (`audioBufferProfile`), que se elige al arrancar y nunca cambia durante la
   reproducción, y la sugerencia de agrandarlo (`buffer_hint_shown`): ENGINE §6, PREFERENCES
   *Audio buffer*;
-- los underruns, que la salida lee cada segundo (ENGINE §6, y §12 aquí);
+- los underruns, que la salida lee cada segundo con `getXRunCount()` donde Oboe los cuenta (ENGINE §6, y §12 aquí);
 - el frame que se oye (`presentedFrame`), que la salida calcula y el render usa (ENGINE §7);
 - el paneo (SN-6), que la salida aplica al pasar a estéreo (ENGINE §6).
 
@@ -494,8 +495,8 @@ método que todavía no existe (C16).
 
 ## 12. Diagnóstico
 
-Ninguna propiedad del motor. Los underruns son de la salida: los lee cada segundo y, si suben de
-forma sostenida, la app sugiere **una vez** un búfer mayor. Nunca cambia el búfer sola (ENGINE §6,
+Ninguna propiedad del motor. Los underruns son de la salida: los lee cada segundo, donde Oboe los
+cuenta (con AAudio; no con OpenSL ES, en Android 8.0), y, si suben de forma sostenida, la app sugiere **una vez** un búfer mayor. Nunca cambia el búfer sola (ENGINE §6,
 PREFERENCES *Audio buffer*). Cuándo un aumento cuenta como sostenido sigue sin definir (ENGINE §6).
 
 ---
@@ -630,7 +631,7 @@ Las funciones de mezcla **suman** el clic en el buffer: no reemplazan lo que hub
 | Quién llama | Métodos |
 |---|---|
 | Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setSound`, `setCountIn`, `play`, `pause`, `resume`, `stop`, `preview` (cuando exista) y las lecturas |
-| Hilo de audio | `render` |
+| Hilo de audio: el de la salida, que en Android es el callback de Oboe ([ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) | `render` |
 
 - `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `pause` y `resume` son seguros
   mientras suena.
@@ -674,7 +675,7 @@ met.resume();                                                      // sigue desd
 | Requisito | Propiedades | En tickwave | Implementado |
 |---|---|---|---|
 | EN-1 Escalonamiento exacto, sin deriva | `kTicksPerBeat`, `ticksToFrames`, `tempo` | Sí | Sí |
-| EN-2 Latencia baja en la salida | `sampleRate`: el motor escribe a la frecuencia nativa. El búfer es de la salida (§2) | Solo `sampleRate`; el búfer y la latencia son de la salida | Parcial: `sampleRate` llega en `ClickConfig`, no de la salida, que no existe |
+| EN-2 Latencia baja en la salida | `sampleRate`: el motor escribe a la frecuencia nativa. El búfer y el callback de Oboe son de la salida (§2, [ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) | Solo `sampleRate`; el búfer y la latencia son de la salida | Parcial: `sampleRate` llega en `ClickConfig`, no de la salida, que no existe |
 | EN-3 Motor en C++, sin asignaciones en el bucle | Reglas de `render` (en tickwave, sin reserva) | Sí | Parcial: motor en C++20 (ADR-0016) y `render` sin reserva, pero no hay test de asignaciones (TESTING §3) |
 | EN-4 Cambios en vivo sin parar ni perder fase (sin el sonido) | `tempo`, `pattern` (C1); el sonido en el siguiente start (ADR-0018) | Sí | Sí: tempo y ritmo |
 | EN-6 Primer pulso íntegro | `attackMs`, arranque al primer frame | Sí | Sí |
@@ -780,10 +781,19 @@ TESTING.md, DOMAIN.md, README.md y las ADR 0005, 0006 y 0013 se han actualizado 
 Cambiado (2026-11-13): C++20 en lugar de C++17, para escribir los structs con nombres,
 `{.tempo = bpm(74)}` (ADR-0016, enmendada).
 
-**C12. Backend de salida en Android.**
-ADR-0016 fija el motor en C++, pero no decide cómo llega el audio al altavoz desde C++: AudioTrack vía
+**C12. Backend de salida en Android. Resuelto (2026-11-13): Oboe con callback, [ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md).**
+ADR-0016 fija el motor en C++, pero no decidía cómo llega el audio al altavoz desde C++: AudioTrack vía
 JNI, o AAudio/Oboe. ADR-0001 descartó Oboe por latencia, y el MVP de REQUIREMENTS dice «native Oboe
-engine».
+engine». Decidido: Oboe, porque la menor latencia en Android es uno de los dos motivos de ADR-0016, y
+con callback de datos, no con escritura bloqueante: Oboe llama a `render` en su hilo cada vez que el
+dispositivo necesita un bloque, así que tickwave no tiene hilo propio y `render` nunca espera (R2).
+Si el stream se desconecta a mitad de sesión (cambio de auriculares o de Bluetooth), la salida
+abre otro a la frecuencia de la sesión y Oboe convierte si el dispositivo nuevo va a otra, así que
+tickwave no se entera; el siguiente `play()` abre a la frecuencia nativa del dispositivo nuevo.
+El frame que se oye sigue donde iba: el stream nuevo cuenta desde 0, y la salida le suma los
+frames que tickwave llevaba cuando llegó su primer callback. Lo que el stream viejo tenía en cola
+se pierde (unos 32 ms con Balanced): un tropiezo, y después el pulso sigue exacto. Y hay un cuarto
+perfil de búfer, Minimum (2 ráfagas), que solo se ofrece donde la salida cuenta los underruns.
 
 **C13. Forma del motor: BarSchedule o Pattern.**
 DOMAIN §5 y ADR-0004 dicen que el motor solo entiende un `BarSchedule` compilado fuera del hilo de audio.
@@ -871,7 +881,7 @@ Queda abierto:
 Son restricciones del motor. Cualquier cambio tiene que cumplirlas (ENGINE §1, §5 y §12):
 
 - **R1.** Las posiciones se calculan en enteros desde un índice. Nunca se acumulan, nunca salen de un reloj de pared y nunca son `Float`.
-- **R2.** El bucle de render no reserva memoria, no bloquea y solo espera en la escritura del sink.
+- **R2.** El bucle de render no reserva memoria, no bloquea y nunca espera: se ejecuta dentro del callback de la salida ([ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)).
 - **R3.** Una configuración solo se publica cuando todo lo que referencia ya está cargado (ADR-0006, ENGINE §3).
 - **R4.** Un cambio nuevo tiene que tener su punto de aplicación definido en la tabla de ENGINE §8 (ENGINE §12).
   Si mueve el tempo, el ritmo o la posición, escribe su marca (ENGINE §3).

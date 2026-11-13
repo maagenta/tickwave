@@ -220,7 +220,7 @@ la del tempo.
 | `clickGain[accent, beat, subdivision]` | Ganancia de cada tipo de sonido | Float, lineal | `1.0`, `0.7`, `0.45` (valores de tickwave; ningún documento los fija) | 0 – 1+ | DOMAIN §5 (campo `gain`), SN-3 | Inicio (va en `ClickConfig`, ADR-0018) | Sí | Sí (`ClickConfig.*Gain`) |
 | `attackMs` | Subida inicial del clic, para que el primer pulso suene íntegro | Float, ms | 1 (propio de tickwave) | ≥ 0 | EN-6 (primer clic íntegro) | Inicio | Sí | Sí (`attackMs`); no está en la documentación |
 | `masterVolume` | Volumen maestro: la ganancia final de cada bloque | Int, % | 100 | 0 – 150 | SN-4, DOMAIN §6, UI-SPEC §4.2 | Bloque, con una rampa corta (reglas, abajo) | Sí (ganancia maestra, ENGINE §5) | No (ver C10) |
-| `mixerFader[accent, beat, subdivision]` | Mezcla de cada tipo de sonido | Int, %, por sonido | 100 cada uno | 0 – 100 | SN-3, UI-SPEC §4.2 | Bloque | Sí | No (ver C10) |
+| `mixerFader[accent, beat, subdivision]` | Mezcla de cada tipo de sonido | Int, %, por sonido | 100 cada uno | 0 – 150 | SN-3, UI-SPEC §4.2 | Bloque | Sí | No (ver C10) |
 | `limiter` | Limitador suave: la salida nunca pasa de ±1,0 | Tope de salida, 1.0 | — | La salida nunca pasa de ±1,0 | ENGINE §5, TESTING §3 (150 % sin pasarse) | Bloque | Sí | No (ver C5) |
 | `sampleConversion` | Remuestreo de los WAV a la frecuencia del dispositivo, al cargar | Remuestreo a la frecuencia del dispositivo | — | 44,1 o 48 kHz, una vez al cargar | ENGINE §5 | Inicio (carga) | Pendiente (C9): depende de quién carga los WAV | No (no hay sets WAV) |
 | `preview` | Clic de prueba: un sonido suelto, para oír lo que se ajusta (§5.1) | `{ sound: ClickConfig, type: ClickType }` | Nada | Solo con el metrónomo parado | SN-2, SN-3, SN-6, UI-SPEC §4.1, §4.2, §4.4, ADR-0023 | Inmediato | Sí | No (C19) |
@@ -736,7 +736,7 @@ ENGINE §5 fija `MAX_VOICES = 16` con robo de la voz más antigua. TESTING §3 e
 
 **C5. Limitador de salida.**
 ENGINE §5 (`finish`: ganancia maestra y limitador suave) y TESTING §3 (150 % no pasa de
-±1,0) lo exigen. tickwave suma sin límite.
+±1,0) lo exigen. tickwave suma sin límite. Con los faders y el volumen maestro en 150 %, un clic puede salir 2,25 veces más fuerte que su muestra, así que el limitador hace más falta.
 
 **C6. Acento por defecto.**
 DATA-FORMAT fija `custom_accent_hz` en 2 000 Hz. tickwave usa 1 500 Hz. Hay que alinearlos.
@@ -751,7 +751,7 @@ Hay que decidirlos antes de implementar:
 
 - Nada pendiente.
 
-Decidido (2026-11-12): los faders del mezclador empiezan en 100 % (§5); el speed trainer, en
+Decidido (2026-11-12): los faders del mezclador empiezan en 100 % (§5). El 2026-11-13 su rango pasa de 0 – 100 % a 0 – 150 %, como el volumen maestro (§5, SN-3); el speed trainer, en
 `stepBpm` 5 BPM y `maximumBpm` 135 BPM (§9.2), que son de la app (C18); y Mute bars/beats va con N
 y M de 1 a 99 y el porcentaje de 5 a 95 %, en pasos de 5 (§9.3).
 

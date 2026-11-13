@@ -125,6 +125,25 @@ void testMixIntoAddsAndScales() {
     CHECK(std::fabs(block[5] - lib.getSamples(tickwave::ClickType::Subdivision)[5]) < 1e-6f);
 }
 
+void testGainUpTo150PercentIsNotClipped() {
+    // A mixer fader at 150 % (SN-3) is a gain of 1.5: the click comes out 1.5 times
+    // louder, and the library does not cap it at 1.0.
+    tickwave::ClickLibrary lib;
+    const auto type = tickwave::ClickType::Accent;
+    const float* src = lib.getSamples(type);
+    const std::size_t n = lib.getLength(type);
+    std::vector<float> block(n, 0.0f);
+    lib.mixInto(block.data(), n, 0, type, 1.5f);
+    bool scaled = true;
+    float peak = 0.0f;
+    for (std::size_t i = 0; i < n; ++i) {
+        scaled = scaled && std::fabs(block[i] - 1.5f * src[i]) < 1e-6f;
+        peak = std::max(peak, std::fabs(block[i]));
+    }
+    CHECK(scaled);
+    CHECK(peak > 1.0f);
+}
+
 void testInvalidConfigThrows() {
     tickwave::ClickConfig bad;
     bad.sampleRate = 0;
@@ -849,6 +868,7 @@ int main() {
     testMixIntoPlacesClickAtOffset();
     testMixIntoClipsAtBlockEnd();
     testMixIntoAddsAndScales();
+    testGainUpTo150PercentIsNotClipped();
     testInvalidConfigThrows();
 
     testPatternParses();

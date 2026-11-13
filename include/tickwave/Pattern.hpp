@@ -25,7 +25,7 @@ public:
     static constexpr int kMaxBeats = 16;
     static constexpr int kMaxSubdivisions = 16;
 
-    // Bits in soundsOf(). A click plays the sum of its bits; 0 is silence.
+    // Bits in getSounds(). A click plays the sum of its bits; 0 is silence.
     static constexpr std::uint8_t kAccentBit = 1;
     static constexpr std::uint8_t kBeatBit = 2;
     static constexpr std::uint8_t kSubdivisionBit = 4;
@@ -36,9 +36,9 @@ public:
     // Throws std::invalid_argument if the text is not a valid pattern.
     static Pattern parse(const std::string& text);
 
-    int beats() const noexcept { return beats_; }
-    int subdivisionsOf(int beat) const noexcept { return cells_[beat].count; }
-    std::uint8_t soundsOf(int beat, int sub) const noexcept { return cells_[beat].bits[sub]; }
+    int getBeats() const noexcept { return beats_; }
+    int getSubdivisions(int beat) const noexcept { return cells_[beat].count; }
+    std::uint8_t getSounds(int beat, int sub) const noexcept { return cells_[beat].bits[sub]; }
 
 private:
     struct Cell {

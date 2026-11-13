@@ -57,7 +57,7 @@ std::vector<float> ClickLibrary::render(const ClickConfig& config, float hz, flo
     return out;
 }
 
-const float* ClickLibrary::samples(ClickType type) const noexcept {
+const float* ClickLibrary::getSamples(ClickType type) const noexcept {
     switch (type) {
         case ClickType::Accent: return accent_.data();
         case ClickType::Beat: return beat_.data();
@@ -66,7 +66,7 @@ const float* ClickLibrary::samples(ClickType type) const noexcept {
     return nullptr;
 }
 
-std::size_t ClickLibrary::length(ClickType type) const noexcept {
+std::size_t ClickLibrary::getLength(ClickType type) const noexcept {
     switch (type) {
         case ClickType::Accent: return accent_.size();
         case ClickType::Beat: return beat_.size();
@@ -86,14 +86,14 @@ void ClickLibrary::mixClick(float* dst, std::size_t dstFrames, std::ptrdiff_t cl
         return;
     }
     const auto block = static_cast<std::ptrdiff_t>(dstFrames);
-    const auto clickFrames = static_cast<std::ptrdiff_t>(length(type));
+    const auto clickFrames = static_cast<std::ptrdiff_t>(getLength(type));
     // Visible part of the click: frames i in [first, last) with 0 <= clickStart + i < block.
     const std::ptrdiff_t first = clickStart < 0 ? -clickStart : 0;
     const std::ptrdiff_t last = std::min(clickFrames, block - clickStart);
     if (first >= last) {
         return;
     }
-    const float* src = samples(type);
+    const float* src = getSamples(type);
     for (std::ptrdiff_t i = first; i < last; ++i) {
         dst[clickStart + i] += gain * src[i];
     }

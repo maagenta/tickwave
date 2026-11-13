@@ -39,7 +39,7 @@ met.stop();
 - `setTempo` admite decimales: `setTempo(123300000)` son 123,3 BPM.
 - `setTempoPercent` (10–200 %) escala el tempo para practicar: `setTempo(bpm(137))` y
   `setTempoPercent(90)` suenan a 123,3 BPM. Se aplica en el **siguiente clic**, y cada cambio
-  de tempo se vuelve a escalar con el porcentaje activo. `tempoAfterPercent()` da el tempo que
+  de tempo se vuelve a escalar con el porcentaje activo. `getTempoAfterPercent()` da el tempo que
   suena; puede pasar del máximo de la app, pero no de 900 BPM.
 - `setSound` define el sonido y se aplica en el siguiente `play()`.
 - `setCountIn` define la cuenta atrás y se aplica en el siguiente `play()`:

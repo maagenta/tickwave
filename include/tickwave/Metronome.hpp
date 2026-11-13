@@ -58,7 +58,7 @@ public:
     bool setTempo(std::int64_t tempo) noexcept;
 
     // Scales the tempo for practice, 10..200 %; 100 plays the tempo as set. The tempo that
-    // sounds is tempoAfterPercent(), recalculated whenever the tempo or the percentage changes,
+    // sounds is getTempoAfterPercent(), recalculated whenever the tempo or the percentage changes,
     // and applied at the next click. Returns false and changes nothing if out of range.
     bool setTempoPercent(int percent) noexcept;
 
@@ -78,14 +78,14 @@ public:
     void setCountIn(bool enabled) noexcept;
 
     // Values as last requested. The sound in use may still be the previous one.
-    std::int64_t tempo() const noexcept { return requestedMicroBpm_; }  // the tempo as set
-    int tempoPercent() const noexcept { return tempoPercent_; }
+    std::int64_t getTempo() const noexcept { return requestedMicroBpm_; }  // the tempo as set
+    int getTempoPercent() const noexcept { return tempoPercent_; }
 
-    // tempo() × tempoPercent() / 100, in micro-BPM. It can pass the app's maximum BPM; it
+    // getTempo() × getTempoPercent() / 100, in micro-BPM. It can pass the app's maximum BPM; it
     // only stays inside what the engine can play, 1..900 BPM.
-    std::int64_t tempoAfterPercent() const noexcept;
-    const Pattern& pattern() const noexcept { return requestedPattern_; }
-    const ClickConfig& sound() const noexcept { return sound_; }
+    std::int64_t getTempoAfterPercent() const noexcept;
+    const Pattern& getPattern() const noexcept { return requestedPattern_; }
+    const ClickConfig& getSound() const noexcept { return sound_; }
 
     // Creates a ClickLibrary from the current sound and plays from the first beat, or
     // from the count-in if it is on. Always from the beginning, also when paused.
@@ -114,7 +114,7 @@ public:
     // Frame of a position `ticks` after the reference point, rounded down. Exact:
     // it does not accumulate rounding errors and does not overflow for sample rates
     // up to 192 kHz and runs of more than a billion beats.
-    static std::int64_t framesForTicks(std::int64_t ticks, std::int64_t microBpm,
+    static std::int64_t ticksToFrames(std::int64_t ticks, std::int64_t microBpm,
                                        std::int64_t sampleRate) noexcept;
 
 private:

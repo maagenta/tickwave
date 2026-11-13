@@ -17,7 +17,7 @@ std::int64_t beatOf(std::int64_t tick) noexcept {
 
 }  // namespace
 
-std::int64_t Metronome::framesForTicks(std::int64_t ticks, std::int64_t microBpm,
+std::int64_t Metronome::ticksToFrames(std::int64_t ticks, std::int64_t microBpm,
                                        std::int64_t sampleRate) noexcept {
     // The exact value is ticks * P / (kTicksPerBeat * microBpm), where P = 60 * sampleRate * 1e6.
     // It is split into whole beats and the rest so that no intermediate value overflows.
@@ -57,7 +57,7 @@ bool Metronome::setTempoPercent(int percent) noexcept {
     return true;
 }
 
-std::int64_t Metronome::tempoAfterPercent() const noexcept {
+std::int64_t Metronome::getTempoAfterPercent() const noexcept {
     // At most 900 000 000 × 200: far inside int64.
     const std::int64_t scaled = requestedMicroBpm_ * tempoPercent_ / 100;
     return std::clamp(scaled, kMinTempo, kMaxTempo);
@@ -66,7 +66,7 @@ std::int64_t Metronome::tempoAfterPercent() const noexcept {
 void Metronome::publishTempo() noexcept {
     // Every change of the tempo or of the percentage goes through here, so the tempo that
     // sounds is always recalculated from both. The audio thread takes it at the next click.
-    pendingMicroBpm_.store(tempoAfterPercent(), std::memory_order_release);
+    pendingMicroBpm_.store(getTempoAfterPercent(), std::memory_order_release);
 }
 
 void Metronome::setPattern(const Pattern& pattern) {
@@ -104,14 +104,14 @@ void Metronome::play() {
 
     // Play what was requested, so nothing waiting from before is applied twice.
     pattern_ = requestedPattern_;
-    microBpm_ = tempoAfterPercent();
+    microBpm_ = getTempoAfterPercent();
     pendingMicroBpm_.store(0, std::memory_order_relaxed);
     heldMicroBpm_ = 0;
     patternDirty_.store(false, std::memory_order_relaxed);
     hasHeldPattern_ = false;
 
     // The audio thread reads these copies, so setCountIn() is safe while it plays.
-    countInBar_ = pattern_.beats();
+    countInBar_ = pattern_.getBeats();
     countInAccents_ = countInUnit_ == CountInUnit::Bars;
     countInBeats_ = !countInEnabled_ ? 0
                     : countInAccents_ ? countInLength_ * countInBar_
@@ -172,7 +172,7 @@ void Metronome::switchPattern(std::int64_t beat) noexcept {
 
     // The bar that is sounding ends here. The new pattern counts its bars from the
     // start of that bar, so the bar boundaries stay where they were.
-    const std::int64_t oldBeats = pattern_.beats();
+    const std::int64_t oldBeats = pattern_.getBeats();
     originBeat_ += ((beat - originBeat_) / oldBeats) * oldBeats;
     pattern_ = heldPattern_;
     hasHeldPattern_ = false;
@@ -190,12 +190,12 @@ Metronome::Click Metronome::nextClickAfter(std::int64_t last) const noexcept {
             }
             continue;
         }
-        const int cell = static_cast<int>((beat - originBeat_) % pattern_.beats());
-        const int subs = pattern_.subdivisionsOf(cell);
+        const int cell = static_cast<int>((beat - originBeat_) % pattern_.getBeats());
+        const int subs = pattern_.getSubdivisions(cell);
         for (int s = 0; s < subs; ++s) {
             const std::int64_t tick = beat * kTicksPerBeat + s * (kTicksPerBeat / subs);
             if (tick > last) {
-                return Click{tick, pattern_.soundsOf(cell, s)};
+                return Click{tick, pattern_.getSounds(cell, s)};
             }
         }
     }
@@ -244,7 +244,7 @@ void Metronome::render(float* dst, std::size_t frames) noexcept {
         // the new tempo, and the click cannot be earlier than the current block.
         if (heldMicroBpm_ != 0) {
             const std::int64_t gap =
-                prevTick_ < 0 ? 0 : framesForTicks(next.tick - prevTick_, heldMicroBpm_, sampleRate_);
+                prevTick_ < 0 ? 0 : ticksToFrames(next.tick - prevTick_, heldMicroBpm_, sampleRate_);
             anchorFrame_ = std::max(prevFrame_ + gap, blockStart_);
             anchorTick_ = next.tick;
             microBpm_ = heldMicroBpm_;
@@ -252,7 +252,7 @@ void Metronome::render(float* dst, std::size_t frames) noexcept {
         }
 
         const std::int64_t frame =
-            anchorFrame_ + framesForTicks(next.tick - anchorTick_, microBpm_, sampleRate_);
+            anchorFrame_ + ticksToFrames(next.tick - anchorTick_, microBpm_, sampleRate_);
         if (frame >= blockEnd) {
             break;
         }
@@ -280,7 +280,7 @@ void Metronome::mixVoices(float* dst, std::size_t frames) noexcept {
         const Voice v = voices_[i];
         clicks_->mixClick(dst, frames, static_cast<std::ptrdiff_t>(v.frame - blockStart_),
                           v.type, 1.0f);
-        if (v.frame + static_cast<std::int64_t>(clicks_->length(v.type)) > blockEnd) {
+        if (v.frame + static_cast<std::int64_t>(clicks_->getLength(v.type)) > blockEnd) {
             voices_[kept++] = v;
         }
     }

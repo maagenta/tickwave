@@ -43,12 +43,12 @@ public:
     ClickLibrary& operator=(ClickLibrary&&) noexcept = default;
     ~ClickLibrary() = default;
 
-    int sampleRate() const noexcept { return config_.sampleRate; }
-    const ClickConfig& config() const noexcept { return config_; }
+    int getSampleRate() const noexcept { return config_.sampleRate; }
+    const ClickConfig& getConfig() const noexcept { return config_; }
 
     // Mono PCM for one click, in the range [-1, 1].
-    const float* samples(ClickType type) const noexcept;
-    std::size_t length(ClickType type) const noexcept;
+    const float* getSamples(ClickType type) const noexcept;
+    std::size_t getLength(ClickType type) const noexcept;
 
     // Adds one click into `dst` (mono), starting at `dstOffset` frames into
     // the buffer and scaled by `gain`. Frames that fall outside `dst` are

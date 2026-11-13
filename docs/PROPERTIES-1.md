@@ -80,7 +80,7 @@ Son fijas. El motor depende de ellas, y cambiarlas cambia el formato.
 | Constante | Descripción | Valor | Origen | En tickwave | Implementado |
 |---|---|---|---|---|---|
 | `kTicksPerBeat` | Ticks por pulso; cada clic cae en un tick entero con 1–16 subdivisiones. En ENGINE §4.1 se llama `TICKS_PER_BEAT` | 720720 (= mín. común múltiplo de 1…16) | ADR-0003, DOMAIN §4 | Sí | Sí (`src/Metronome.cpp`, privada) |
-| Frecuencia máxima de muestreo | Tope que `framesForTicks` soporta sin desbordar; no hay constante con nombre | 192 000 Hz | ENGINE §4.2 (16× de margen en `Long` con su fórmula; la de tickwave es otra, ver *Precisión* y C13) | Sí | Sí (implícito en `framesForTicks`) |
+| Frecuencia máxima de muestreo | Tope que `ticksToFrames` soporta sin desbordar; no hay constante con nombre | 192 000 Hz | ENGINE §4.2 (16× de margen en `Long` con su fórmula; la de tickwave es otra, ver *Precisión* y C13) | Sí | Sí (implícito en `ticksToFrames`) |
 | `Pattern::kMaxBeats` | Pulsos por compás | 1–16 | ME-1, DOMAIN §3 | Sí | Sí |
 | `Pattern::kMaxSubdivisions` | Clics por pulso | 1–16 | ME-2, DOMAIN §3 | Sí | Sí |
 | Ticks de un compás | Duración de un compás en ticks, implícita en el cálculo de clics | `kTicksPerBeat × pulsos`, máx. 11 531 520 | DOMAIN §4 | Sí | Sí (implícito) |
@@ -96,7 +96,7 @@ Son fijas. El motor depende de ellas, y cambiarlas cambia el formato.
   divisible entre 1 y 16, así que cualquier subdivisión cae en un tick entero.
 - El frame de cada clic se calcula desde el último punto de referencia (el último cambio de
   tempo), con aritmética entera exacta, y se redondea hacia abajo. El error no se acumula.
-- `framesForTicks` no se desborda con frecuencias de muestreo de hasta 192 kHz y más de mil
+- `ticksToFrames` no se desborda con frecuencias de muestreo de hasta 192 kHz y más de mil
   millones de pulsos seguidos sin cambiar el tempo.
 - tickwave no calcula compás a compás: no usa el acarreo de resto de ENGINE §4.3 (ver C13).
   TESTING §2.1 pide exactitud tras un millón de compases a 137 BPM para ese acarreo;
@@ -134,7 +134,7 @@ render (ENGINE §7).
 |---|---|---|---|---|---|---|---|---|
 | `tempo` | Tempo base de la sesión | Long, micro-BPM | 120 BPM (`120 000 000`) | 1 – 900 BPM (`1 000 000 … 900 000 000`) | TP-1, DOMAIN §3, DATA-FORMAT §4.5 | Clic | Sí | Sí (`setTempo`) |
 | `tempoPercent` | Porcentaje del tempo que suena | Int, % | 100 | 10 – 200 (el 100 fijo) | TP-9, DOMAIN §6 | Clic | Sí | Sí (`setTempoPercent`) |
-| `tempoAfterPercent` | Tempo que suena: el tempo base escalado por el porcentaje | Long, micro-BPM | `tempo × tempoPercent / 100` | Acotado a 1 – 900 BPM, lo que el motor puede tocar. Puede pasar de `maxBpm`. Se recalcula con cada cambio de tempo (también los del speed trainer) o de porcentaje | DOMAIN §6, TP-9 | Clic | Sí | Sí (`tempoAfterPercent()`) |
+| `tempoAfterPercent` | Tempo que suena: el tempo base escalado por el porcentaje | Long, micro-BPM | `tempo × tempoPercent / 100` | Acotado a 1 – 900 BPM, lo que el motor puede tocar. Puede pasar de `maxBpm`. Se recalcula con cada cambio de tempo (también los del speed trainer) o de porcentaje | DOMAIN §6, TP-9 | Clic | Sí | Sí (`getTempoAfterPercent()`) |
 
 Regla: al cambiar el tempo, el clic siguiente sale a la nueva distancia desde el último clic que
 sonó. Si esa posición ya pasó, suena en el momento actual (EN-4). Hay test para ambos casos.
@@ -148,9 +148,9 @@ para el tempo: ver C17.
 | Propiedad | Descripción | Tipo y unidad | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
 | `pattern` | Ritmo de un compás: lista de pulsos con sus clics y sonidos | Lista de pulsos; cada pulso es un grupo de sonidos o una sublista de grupos | `[a, b, b, b]` | 1–16 pulsos; sublista de 1–16 clics; grupos de `a`, `b`, `c` sin repetir; `s` solo | ME-1, ME-2, ME-3, MO-3, DOMAIN §5 | Clic (decisión C1) | Sí | Sí (`Pattern`) |
-| `beatsPerBar` | Pulsos por compás | Int | 4 | 1 – 16 | ME-1 | Derivado de `pattern` | Sí | Sí (`Pattern::beats`) |
-| `clicksPerBeat` | Clics de cada pulso | Int | 1 | 1 – 16 | ME-2 | Por pulso (ADR-0019); Clicks/beat fija todos los pulsos | Sí | Sí (`Pattern::subdivisionsOf`) |
-| `soundsOfClick` | Sonidos que suenan en un clic (acento, pulso, subdivisión) | Bits: acento, pulso, subdivisión (0 = silencio) | Según `pattern` | 0 – 3 sonidos a la vez | DOMAIN §3 y §5.2, MO-3 | Clic | Sí | Sí (`Pattern::soundsOf`) |
+| `beatsPerBar` | Pulsos por compás | Int | 4 | 1 – 16 | ME-1 | Derivado de `pattern` | Sí | Sí (`Pattern::getBeats`) |
+| `clicksPerBeat` | Clics de cada pulso | Int | 1 | 1 – 16 | ME-2 | Por pulso (ADR-0019); Clicks/beat fija todos los pulsos | Sí | Sí (`Pattern::getSubdivisions`) |
+| `soundsOfClick` | Sonidos que suenan en un clic (acento, pulso, subdivisión) | Bits: acento, pulso, subdivisión (0 = silencio) | Según `pattern` | 0 – 3 sonidos a la vez | DOMAIN §3 y §5.2, MO-3 | Clic | Sí | Sí (`Pattern::getSounds`) |
 | `polyrhythmSpec` | Especificación A/B/C de una polirritmia; la app la convierte en `pattern` | A = pulsos por compás (1–16); B = clics por compás (1–16); C = opcional, nulo = dos voces | — | Clics por pulso = mcm(A, B, C) ÷ A, que tiene que ser ≤ 16 (DOMAIN §5.3) | MO-4, UI-SPEC §4.2 | Lo escribe la app; el motor recibe el `pattern` | No: es de la app (el motor solo recibe el `pattern`) | — |
 
 Regla: en `ADVANCED` y `STANDARD` el motor compila lo mismo (ADR-0004). Una pauta
@@ -247,10 +247,10 @@ lista de sets, el mezclador y los nombres de fila de la rejilla
 Ejemplos, con el metrónomo parado:
 
 - En el mezclador bajas *Subdivisión* al 40 % y tocas su nombre. La app llama a
-  `preview(sound(), ClickType::Subdivision)` y suena un clic de subdivisión al 40 %.
+  `preview(getSound(), ClickType::Subdivision)` y suena un clic de subdivisión al 40 %.
 - En el sonido propio, cada barra tiene su ▶ (vista 5.2.2). Subes el acento a 2 500 Hz: no suena
   nada y la app llama a `setSound()`. Pulsas el ▶ del acento: la app llama a
-  `preview(sound(), ClickType::Accent)`. El ▶ de la duración hace sonar el pulso.
+  `preview(getSound(), ClickType::Accent)`. El ▶ de la duración hace sonar el pulso.
 
 Reglas:
 
@@ -260,7 +260,7 @@ Reglas:
   parado (ADR-0023).
 - **Recibe el sonido entero**, no solo el tipo: así suena el sonido propio que se está editando, o
   un set antes de elegirlo.
-- **No cambia `sound()`.** Para quedarse con el sonido nuevo, la app llama además a `setSound()`,
+- **No cambia `getSound()`.** Para quedarse con el sonido nuevo, la app llama además a `setSound()`,
   que se oye en el siguiente `play()` (ADR-0018).
 - **Sale por `render()`**, como cualquier clic: le afectan `masterVolume`, el `mixerFader` de su
   sonido y el `limiter`, y después la salida lo panea (§2).
@@ -507,6 +507,11 @@ hace con un valor inválido. El valor por defecto, el rango y cuándo se aplica 
 la propiedad. Las propiedades que `tickwave` todavía no tiene tendrán su método cuando se
 implementen.
 
+**Nombres.** Para que se distinga de un vistazo qué lee y qué hace algo: lo que cambia un valor
+empieza por `set` (`setTempo`), lo que lo lee por `get` (`getTempo`) y una pregunta de sí o no por
+`is` (`isPaused`). Las acciones son un verbo (`play`, `render`, `mixClick`), y una conversión que no
+lee el objeto dice qué convierte en qué (`ticksToFrames`).
+
 ### 13.1 `Metronome`
 
 Se crea sin argumentos, con 120 BPM, el ritmo `[a, b, b, b]` y el sonido por defecto, y no se
@@ -532,11 +537,11 @@ puede copiar. Crea su propio `ClickLibrary` en `play()`.
 
 | Método | Devuelve |
 |---|---|
-| `tempo()` | `int64`, en micro-BPM: el tempo pedido, sin el porcentaje |
-| `tempoPercent()` | `int`: el porcentaje pedido |
-| `tempoAfterPercent()` | `int64`, en micro-BPM: el tempo con el porcentaje (§3) |
-| `pattern()` | `const Pattern&` |
-| `sound()` | `const ClickConfig&` |
+| `getTempo()` | `int64`, en micro-BPM: el tempo pedido, sin el porcentaje |
+| `getTempoPercent()` | `int`: el porcentaje pedido |
+| `getTempoAfterPercent()` | `int64`, en micro-BPM: el tempo con el porcentaje (§3) |
+| `getPattern()` | `const Pattern&` |
+| `getSound()` | `const ClickConfig&` |
 
 **Transporte**
 
@@ -555,7 +560,7 @@ Las reglas de la pausa y de la cuenta atrás están en §7.
 
 | Método | Qué hace | Con un valor inválido |
 |---|---|---|
-| `preview(ClickConfig, ClickType)` | Con el metrónomo parado, hace sonar una vez el sonido `type` de ese `ClickConfig`, ya. No cambia `sound()`. Es seguro mientras `render()` se ejecuta: si está mezclando, espera como mucho un bloque (§5.1) | Devuelve `false` y no hace nada si no está parado o si el sonido no es válido (los mismos casos en que `setSound()` lanza) |
+| `preview(ClickConfig, ClickType)` | Con el metrónomo parado, hace sonar una vez el sonido `type` de ese `ClickConfig`, ya. No cambia `getSound()`. Es seguro mientras `render()` se ejecuta: si está mezclando, espera como mucho un bloque (§5.1) | Devuelve `false` y no hace nada si no está parado o si el sonido no es válido (los mismos casos en que `setSound()` lanza) |
 | `isPreviewing()` | `true` mientras al clic de prueba le quedan muestras por escribir | — |
 
 **Audio**
@@ -563,7 +568,7 @@ Las reglas de la pausa y de la cuenta atrás están en §7.
 | Método | Qué hace |
 |---|---|
 | `render(float* dst, size_t frames)` | Hilo de audio. Sobrescribe `dst` con `frames` muestras mono. Acepta bloques de cualquier tamaño. Silencio si está parado |
-| `framesForTicks(ticks, microBpm, sampleRate)` | Estática. Frame de una posición `ticks` después del punto de referencia, redondeado hacia abajo y exacto (§1, *Precisión*) |
+| `ticksToFrames(ticks, microBpm, sampleRate)` | Estática. Frame de una posición `ticks` después del punto de referencia, redondeado hacia abajo y exacto (§1, *Precisión*) |
 
 ### 13.2 `Pattern`
 
@@ -573,11 +578,11 @@ La notación está en §4.1.
 |---|---|
 | `Pattern::parse(texto)` | Lee la notación. Lanza `std::invalid_argument` si el texto no es válido |
 | `Pattern()` | Ritmo por defecto: `[a, b, b, b]` |
-| `beats()` | Número de pulsos del compás |
-| `subdivisionsOf(pulso)` | Número de clics de ese pulso (1 si no es sublista) |
-| `soundsOf(pulso, clic)` | Sonidos de ese clic como bits: `kAccentBit` (1), `kBeatBit` (2), `kSubdivisionBit` (4). `0` es silencio |
+| `getBeats()` | Número de pulsos del compás |
+| `getSubdivisions(pulso)` | Número de clics de ese pulso (1 si no es sublista) |
+| `getSounds(pulso, clic)` | Sonidos de ese clic como bits: `kAccentBit` (1), `kBeatBit` (2), `kSubdivisionBit` (4). `0` es silencio |
 
-`subdivisionsOf` y `soundsOf` no comprueban que el pulso y el clic existan en el ritmo.
+`getSubdivisions` y `getSounds` no comprueban que el pulso y el clic existan en el ritmo.
 
 ### 13.3 `ClickLibrary` y `ClickConfig`
 
@@ -611,10 +616,10 @@ construirse, así que se puede leer desde cualquier hilo.
 | Método | Qué hace |
 |---|---|
 | `ClickLibrary(ClickConfig)` | Sintetiza los tres clics. Lanza `std::invalid_argument` si el sonido no es válido |
-| `samples(ClickType)` | PCM mono de ese clic (`Accent`, `Beat` o `Subdivision`), en [-1, 1] |
-| `length(ClickType)` | Número de muestras de ese clic |
-| `sampleRate()` | Frecuencia de muestreo configurada |
-| `config()` | El `ClickConfig` con el que se creó |
+| `getSamples(ClickType)` | PCM mono de ese clic (`Accent`, `Beat` o `Subdivision`), en [-1, 1] |
+| `getLength(ClickType)` | Número de muestras de ese clic |
+| `getSampleRate()` | Frecuencia de muestreo configurada |
+| `getConfig()` | El `ClickConfig` con el que se creó |
 | `mixInto(dst, dstFrames, dstOffset, type, gain)` | Suma el clic en `dst` desde `dstOffset`. Recorta lo que se salga del bloque |
 | `mixClick(dst, dstFrames, clickStart, type, gain)` | Igual, pero `clickStart` puede ser negativo (el clic empezó antes del bloque) |
 
@@ -668,7 +673,7 @@ met.resume();                                                      // sigue desd
 
 | Requisito | Propiedades | En tickwave | Implementado |
 |---|---|---|---|
-| EN-1 Escalonamiento exacto, sin deriva | `kTicksPerBeat`, `framesForTicks`, `tempo` | Sí | Sí |
+| EN-1 Escalonamiento exacto, sin deriva | `kTicksPerBeat`, `ticksToFrames`, `tempo` | Sí | Sí |
 | EN-2 Latencia baja en la salida | `sampleRate`: el motor escribe a la frecuencia nativa. El búfer es de la salida (§2) | Solo `sampleRate`; el búfer y la latencia son de la salida | Parcial: `sampleRate` llega en `ClickConfig`, no de la salida, que no existe |
 | EN-3 Motor en C++, sin asignaciones en el bucle | Reglas de `render` (en tickwave, sin reserva) | Sí | Parcial: motor en C++17 (ADR-0016) y `render` sin reserva, pero no hay test de asignaciones (TESTING §3) |
 | EN-4 Cambios en vivo sin parar ni perder fase (sin el sonido) | `tempo`, `pattern` (C1); el sonido en el siguiente start (ADR-0018) | Sí | Sí: tempo y ritmo |
@@ -698,7 +703,7 @@ met.resume();                                                      // sigue desd
 | TM-4 Tiempo transcurrido | `playedFrames` (§8) | Sí: `playedFrames`. Lo que se ve es del render | No |
 | TM-5 Cuenta atrás | `countIn` | Sí: los clics. Lo que se ve es del render | Sí |
 | TM-6 Pausa | `pause()`, `resume()` (§13.1) | Sí | Sí |
-| NF-1 Exactitud de 30 min a 1, 60, 300 y 900 BPM | `kTicksPerBeat`, `framesForTicks` | Sí | Sí (probado para un millón de pulsos a 137 BPM) |
+| NF-1 Exactitud de 30 min a 1, 60, 300 y 900 BPM | `kTicksPerBeat`, `ticksToFrames` | Sí | Sí (probado para un millón de pulsos a 137 BPM) |
 | NF-4 Estabilidad en casos frágiles (1 pulso, números extremos) | Validación de rangos | Sí | Parcial |
 
 ---
@@ -783,7 +788,7 @@ DOMAIN §5 y ADR-0004 dicen que el motor solo entiende un `BarSchedule` compilad
 tickwave lee el `Pattern` directamente y calcula el siguiente clic. Hay que decidir cuál de las dos formas
 es la del motor.
 La aritmética va con la forma: ENGINE §4.2 a §4.4 coloca cada clic desde el inicio de su compás, con el
-acarreo de resto de §4.3; tickwave lo coloca desde el último cambio de tempo, con `framesForTicks`
+acarreo de resto de §4.3; tickwave lo coloca desde el último cambio de tempo, con `ticksToFrames`
 (§1, *Precisión*). Las dos tienen un error de menos de una muestra que no se acumula, pero ENGINE §4
 se declara normativa.
 

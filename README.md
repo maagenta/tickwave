@@ -1,6 +1,6 @@
 # tickwave
 
-Librería C++17 para el metrónomo de la app. Sintetiza los sonidos del clic (acento, pulso,
+Librería C++20 para el metrónomo de la app. Sintetiza los sonidos del clic (acento, pulso,
 subdivisión y silencio) como PCM mono y los reproduce en los tiempos del tempo y del compás.
 No tiene dependencias externas.
 
@@ -65,7 +65,7 @@ ctest --test-dir build --output-on-failure
 
 ## Nota sobre la arquitectura
 
-El proyecto principal decide que el motor de audio es esta biblioteca C++17
+El proyecto principal decide que el motor de audio es esta biblioteca C++20
 ([ADR-0016](../docs/adr/0016-cpp-audio-engine.md)). Sustituye a
 [ADR-0001](../docs/adr/0001-pure-kotlin-audio-engine.md), que fijaba un motor en Kotlin.
 El contrato del motor está en [ENGINE.md](../docs/ENGINE.md).

@@ -675,7 +675,7 @@ met.resume();                                                      // sigue desd
 |---|---|---|---|
 | EN-1 Escalonamiento exacto, sin deriva | `kTicksPerBeat`, `ticksToFrames`, `tempo` | Sí | Sí |
 | EN-2 Latencia baja en la salida | `sampleRate`: el motor escribe a la frecuencia nativa. El búfer es de la salida (§2) | Solo `sampleRate`; el búfer y la latencia son de la salida | Parcial: `sampleRate` llega en `ClickConfig`, no de la salida, que no existe |
-| EN-3 Motor en C++, sin asignaciones en el bucle | Reglas de `render` (en tickwave, sin reserva) | Sí | Parcial: motor en C++17 (ADR-0016) y `render` sin reserva, pero no hay test de asignaciones (TESTING §3) |
+| EN-3 Motor en C++, sin asignaciones en el bucle | Reglas de `render` (en tickwave, sin reserva) | Sí | Parcial: motor en C++20 (ADR-0016) y `render` sin reserva, pero no hay test de asignaciones (TESTING §3) |
 | EN-4 Cambios en vivo sin parar ni perder fase (sin el sonido) | `tempo`, `pattern` (C1); el sonido en el siguiente start (ADR-0018) | Sí | Sí: tempo y ritmo |
 | EN-6 Primer pulso íntegro | `attackMs`, arranque al primer frame | Sí | Sí |
 | EN-7 Pausa sin doble disparo | `pause()` (§13.1), `timerExpiryFrame` | Sí | Parcial: la pausa no pierde ni repite clics; falta el temporizador |
@@ -777,6 +777,8 @@ lleva al altavoz y sabe qué frame se oye (ADR-0005, ADR-0021, ENGINE §6).
 **C11. Lenguaje del motor. Resuelto (2026-11-05, ADR-0016).**
 El motor es una biblioteca C++17. ADR-0016 sustituye a ADR-0001 (Kotlin). REQUIREMENTS EN-3, ENGINE.md,
 TESTING.md, DOMAIN.md, README.md y las ADR 0005, 0006 y 0013 se han actualizado en consecuencia.
+Cambiado (2026-11-13): C++20 en lugar de C++17, para escribir los structs con nombres,
+`{.tempo = bpm(74)}` (ADR-0016, enmendada).
 
 **C12. Backend de salida en Android.**
 ADR-0016 fija el motor en C++, pero no decide cómo llega el audio al altavoz desde C++: AudioTrack vía

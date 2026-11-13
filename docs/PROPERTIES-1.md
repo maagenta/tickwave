@@ -24,7 +24,7 @@ Fuentes leídas, todas en `../../docs/`:
 - [ENGINE.md](../../docs/ENGINE.md): contrato del motor (§3 marcas, §4 aritmética, §5 render, §6 salida, §7 render visual, §8 cambios, §9 cuenta atrás, temporizador y tempo trainer, §10 ciclo de vida).
 - [REQUIREMENTS.md](../../docs/REQUIREMENTS.md), [DOMAIN.md](../../docs/DOMAIN.md), [DATA-FORMAT.md](../../docs/DATA-FORMAT.md), [PREFERENCES.md](../../docs/PREFERENCES.md), [TESTING.md](../../docs/TESTING.md).
 - [UI-SPEC.md](../../docs/UI/UI-SPEC.md) §3 (máquina de estados del transporte) y §4.2 (hojas del temporizador, tempo trainer y mezclador).
-- Las ADR del motor: [0002](../../docs/adr/0002-sample-domain-scheduling.md), [0003](../../docs/adr/0003-integer-tick-grid.md), [0004](../../docs/adr/0004-unified-bar-schedule.md), [0006](../../docs/adr/0006-immutable-config-snapshots.md), [0008](../../docs/adr/0008-foreground-service-playback.md), [0021](../../docs/adr/0021-sound-only-engine.md).
+- Las ADR del motor: [0002](../../docs/adr/0002-sample-domain-scheduling.md), [0003](../../docs/adr/0003-integer-tick-grid.md), [0004](../../docs/adr/0004-unified-bar-schedule.md), [0006](../../docs/adr/0006-immutable-config-snapshots.md), [0008](../../docs/adr/0008-foreground-service-playback.md), [0021](../../docs/adr/0021-sound-only-engine.md), [0022](../../docs/adr/0022-speed-trainer-split-app-engine.md), [0023](../../docs/adr/0023-previews-only-while-stopped.md).
 
 ---
 
@@ -223,6 +223,7 @@ la del tempo.
 | `mixerFader[accent, beat, subdivision]` | Mezcla de cada tipo de sonido | Int, %, por sonido | 100 cada uno | 0 – 100 | SN-3, UI-SPEC §4.2 | Bloque | Sí | No (ver C10) |
 | `limiter` | Limitador suave: la salida nunca pasa de ±1,0 | Tope de salida, 1.0 | — | La salida nunca pasa de ±1,0 | ENGINE §5, TESTING §3 (150 % sin pasarse) | Bloque | Sí | No (ver C5) |
 | `sampleConversion` | Remuestreo de los WAV a la frecuencia del dispositivo, al cargar | Remuestreo a la frecuencia del dispositivo | — | 44,1 o 48 kHz, una vez al cargar | ENGINE §5 | Inicio (carga) | Pendiente (C9): depende de quién carga los WAV | No (no hay sets WAV) |
+| `preview` | Clic de prueba: un sonido suelto, para oír lo que se ajusta (§5.1) | `{ sound: ClickConfig, type: ClickType }` | Nada | Solo con el metrónomo parado | SN-2, SN-3, SN-6, UI-SPEC §4.1, §4.2, §4.4, ADR-0023 | Inmediato | Sí | No (C19) |
 
 Reglas:
 
@@ -235,6 +236,49 @@ Reglas:
   de unos milisegundos, para que un cambio en mitad de un clic no se oiga como un chasquido. Es lo
   mismo que hace `attackMs` al principio de cada clic. La rampa solo cambia la amplitud: no mueve
   ningún clic.
+
+### 5.1 Escucha previa
+
+Varias pantallas hacen sonar un clic para que el usuario oiga lo que ajusta: el sonido propio, la
+lista de sets, el mezclador y los nombres de fila de la rejilla
+([ADR-0023](../../docs/adr/0023-previews-only-while-stopped.md)). Ese clic lo hace tickwave con
+`preview(sound, type)` (§13.1).
+
+Ejemplos, con el metrónomo parado:
+
+- En el mezclador bajas *Subdivisión* al 40 % y tocas su nombre. La app llama a
+  `preview(sound(), ClickType::Subdivision)` y suena un clic de subdivisión al 40 %.
+- En el sonido propio, cada barra tiene su ▶ (vista 5.2.2). Subes el acento a 2 500 Hz: no suena
+  nada y la app llama a `setSound()`. Pulsas el ▶ del acento: la app llama a
+  `preview(sound(), ClickType::Accent)`. El ▶ de la duración hace sonar el pulso.
+
+Reglas:
+
+- **Solo con el metrónomo parado.** Sonando o en pausa, `preview` devuelve `false` y no hace nada.
+  La app ya lo garantiza: entrar en Preferencias o en Sonidos para el metrónomo, cambiar entre las
+  pestañas Metronome y Pattern también, y el mezclador solo hace sonar un nombre con el metrónomo
+  parado (ADR-0023).
+- **Recibe el sonido entero**, no solo el tipo: así suena el sonido propio que se está editando, o
+  un set antes de elegirlo.
+- **No cambia `sound()`.** Para quedarse con el sonido nuevo, la app llama además a `setSound()`,
+  que se oye en el siguiente `play()` (ADR-0018).
+- **Sale por `render()`**, como cualquier clic: le afectan `masterVolume`, el `mixerFader` de su
+  sonido y el `limiter`, y después la salida lo panea (§2).
+- **No escribe marcas** (§10): no es una reproducción y no hay nada que mostrar.
+- **Uno nuevo corta al que suena, sin fundido.** Cada prueba sale de un toque, así que solo pasa
+  si se pulsa dos veces en menos de lo que dura un clic, 30 ms por defecto. Mientras se arrastra
+  una barra no suena nada.
+- **`play()` lo corta** y empieza la reproducción normal.
+- **El cambio de sonido lo hace `preview()`**, en el hilo de control, con dos avisos atómicos:
+  *cambiando*, que pone `preview()`, y *mezclando*, que `render()` pone al empezar cada bloque y
+  quita al terminarlo. `preview()` pone *cambiando*, espera mientras *mezclando* esté puesto (como
+  mucho un bloque, unos 5 ms), libera el sonido viejo, pone el nuevo, quita *cambiando* y deja el
+  pedido. Mientras ve *cambiando*, `render()` no toca el sonido de prueba. `render()` nunca espera,
+  ni reserva ni libera memoria (R2, §16). Si la salida no está llamando a `render()`, *mezclando*
+  está quitado y `preview()` cambia el sonido sin esperar.
+- **La salida lo hace sonar.** Parado, nadie llama a `render()`. Para un clic de prueba, la salida
+  abre la pista, llama a `render()` mientras `isPreviewing()` sea `true` y la suelta. Cuándo abrirla
+  y soltarla es cosa suya.
 
 ---
 
@@ -507,6 +551,13 @@ puede copiar. Crea su propio `ClickLibrary` en `play()`.
 
 Las reglas de la pausa y de la cuenta atrás están en §7.
 
+**Escucha previa** (§5.1, ADR-0023). **No existen todavía.**
+
+| Método | Qué hace | Con un valor inválido |
+|---|---|---|
+| `preview(ClickConfig, ClickType)` | Con el metrónomo parado, hace sonar una vez el sonido `type` de ese `ClickConfig`, ya. No cambia `sound()`. Es seguro mientras `render()` se ejecuta: si está mezclando, espera como mucho un bloque (§5.1) | Devuelve `false` y no hace nada si no está parado o si el sonido no es válido (los mismos casos en que `setSound()` lanza) |
+| `isPreviewing()` | `true` mientras al clic de prueba le quedan muestras por escribir | — |
+
 **Audio**
 
 | Método | Qué hace |
@@ -573,11 +624,13 @@ Las funciones de mezcla **suman** el clic en el buffer: no reemplazan lo que hub
 
 | Quién llama | Métodos |
 |---|---|
-| Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setSound`, `setCountIn`, `play`, `pause`, `resume`, `stop` y las lecturas |
+| Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setSound`, `setCountIn`, `play`, `pause`, `resume`, `stop`, `preview` (cuando exista) y las lecturas |
 | Hilo de audio | `render` |
 
 - `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `pause` y `resume` son seguros
   mientras suena.
+- `preview` (cuando exista) es seguro aunque `render()` se esté ejecutando: espera como mucho un
+  bloque a que `render()` suelte el sonido de prueba (§5.1).
 - **`play()` y `stop()` no pueden ejecutarse a la vez que `render()`.** Si la UI los llama
   directamente, hay que enviarlos al hilo de audio.
 - `render` no reserva memoria y no espera a ningún bloqueo (R2, §16): si el hilo de control está
@@ -634,11 +687,11 @@ met.resume();                                                      // sigue desd
 | Lo que se ve: VI-1 a VI-4, EN-5, TM-3, TM-8, TM-9, y en pantalla TM-4 y TM-5 | Las marcas (§10). Lo demás es del render | Solo las marcas; lo demás es del render | No |
 | VI-5 Modo silencioso | `masterVolume` a 0, que pone la app (§5). `render()` sigue escribiendo frames, así que el render tiene qué seguir | Sí: `masterVolume`. El silencio es de la app | No (C10) |
 | SN-1 Sets de sonido | `soundSet` | Sí; pendiente quién carga los WAV (C9) | No (C9) |
-| SN-2 Sonido propio | `customAccentHz`, `customBeatHz`, `customSubdivisionHz`, `customLengthMs` | Sí | Parcial (C6; sin los rangos de SN-2) |
-| SN-3 Mezclador por tipo de clic | `mixerFader` | Sí | No (C10) |
+| SN-2 Sonido propio | `customAccentHz`, `customBeatHz`, `customSubdivisionHz`, `customLengthMs`; el clic de prueba, con `preview` (§5.1) | Sí | Parcial (C6; sin los rangos de SN-2; falta `preview`, C19) |
+| SN-3 Mezclador por tipo de clic | `mixerFader`; tocar un nombre, con `preview` (§5.1) | Sí | No (C10, C19) |
 | SN-4 Volumen maestro hasta 150 % | `masterVolume`, `limiter` | Sí | No (C5, C10) |
 | SN-5 Silencio | `masterVolume` a 0, que pone la app (§5) | Sí: `masterVolume`. El silencio es de la app | No (C10) |
-| SN-6 Paneo | Ninguna: lo aplica la salida al pasar a estéreo (§2) | No: es de la salida | — |
+| SN-6 Paneo | Ninguna: lo aplica la salida al pasar a estéreo (§2). Los clics de prueba también se panean, porque salen por `render()` (§5.1) | No: es de la salida | — |
 | ST-1 a ST-4 Speed trainer | `scheduledTempo` (§9.1); en la app, `speedTrainerEnabled`, `stepBpm`, `maximumTempoOn`, `maximumBpm`, `trigger`, `shape` (§9.2) | Solo `scheduledTempo`; el resto es de la app (C18) | No |
 | ST-7 a ST-9 Mute bars/beats | `muteEnabled`, `regularBars`, `randomBars`, `randomBeats` | Sí | No |
 | TM-1 y TM-2 Temporizador | `timer`, `timerExpiryFrame` | Sí | No |
@@ -706,7 +759,7 @@ ENGINE §5 y SN-1 piden tres WAV por set, generados por un script del repositori
 sintetiza. Hay que decidir si la librería carga WAV o si la app los pasa ya decodificados.
 
 **C10. Partes del motor que tickwave no tiene todavía.**
-Temporizador, Mute bars/beats y `setTempoAt` (§9), frames tocados, marcas, volumen maestro, mezclador y limitador. Cada
+Temporizador, Mute bars/beats y `setTempoAt` (§9), frames tocados, marcas, volumen maestro, mezclador, limitador y `preview` (§5.1). Cada
 una está marcada como **Sí** en *En tickwave* y **No** en *Implementado*. Dónde van:
 
 - El volumen maestro y el limitador, al final de `render()`, en `finish` (ENGINE §5).
@@ -775,6 +828,34 @@ Así la app siempre sabe el tempo que suena, y el motor mantiene la precisión q
 Con `setTempo()` solo, la app no podría elegir el clic en el que cae el cambio. ADR-0022 sustituye
 esa parte de ENGINE §2 y §9, y ENGINE.md, ADR-0021, DOMAIN, DATA-FORMAT, TESTING y UI-SPEC ya lo
 recogen.
+
+**C19. Escucha previa. Resuelto (2026-11-12), [ADR-0023](../../docs/adr/0023-previews-only-while-stopped.md).**
+Varias pantallas hacen sonar un clic de prueba, y el paneo tiene que aplicarse también a él
+(PREFERENCES *Panning*). Ningún documento decía quién lo hacía sonar ni qué pasaba con el
+metrónomo sonando. Decidido:
+
+- Entrar en Preferencias o en Sonidos para el metrónomo. Audio latency lo vuelve a arrancar con su
+  propio botón.
+- Cambiar entre las pestañas Metronome y Pattern para el metrónomo, en los dos sentidos.
+- En el mezclador, tocar un nombre suena solo con el metrónomo parado.
+- tickwave hace sonar el clic con `preview(sound, type)` (§5.1, §13.1), solo con el metrónomo
+  parado.
+- El Play de la rejilla avanzada es el `play()` normal: la rejilla y la pestaña Pattern usan el
+  mismo `pattern`, y un cambio se aplica en el siguiente clic.
+- En el sonido propio, cada barra tiene su ▶; el de la duración hace sonar el pulso. Mientras se
+  arrastra una barra no suena nada.
+- Un `preview` nuevo corta al que suena, sin fundido.
+- El cambio de sonido lo hace la librería, dentro de `preview()`, con dos avisos atómicos (§5.1).
+  Para la escucha previa, eso resuelve lo que C14 sigue teniendo abierto para las instantáneas. El
+  mismo mecanismo podría quitar a `play()` y `stop()` la regla de no ejecutarse a la vez que
+  `render()` (§13.4); no está decidido.
+
+Queda abierto:
+
+- Qué suena al tocar un set de la lista: solo el acento, o los tres sonidos seguidos. Si son los
+  tres, `preview` recibe una lista corta de sonidos y tickwave los separa.
+- Para que el clic del mezclador suene bien hacen falta el volumen maestro y los faders (C10).
+  Para probar un set, sus WAV (C9).
 
 ---
 

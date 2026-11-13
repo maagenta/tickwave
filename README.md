@@ -2,7 +2,10 @@
 
 Librería C++20 para el metrónomo de la app. Sintetiza los sonidos del clic (acento, pulso,
 subdivisión y silencio) como PCM mono y los reproduce en los tiempos del tempo y del compás.
-No tiene dependencias externas.
+El núcleo (`tickwave`) solo usa Signalsmith Stretch, copiado en `third_party/`, para cambiar el
+tono de un sonido sin cambiar su duración (ver *Cambiar el tono*). La pieza opcional
+`tickwave_ogg` decodifica sonidos OGG con stb_vorbis, también copiado en `third_party/` (ver
+*Sonidos OGG*).
 
 ## Uso
 
@@ -41,7 +44,21 @@ met.stop();
   `setTempoPercent(90)` suenan a 123,3 BPM. Se aplica en el **siguiente clic**, y cada cambio
   de tempo se vuelve a escalar con el porcentaje activo. `getTempoAfterPercent()` da el tempo que
   suena; puede pasar del máximo de la app, pero no de 900 BPM.
-- `setSound` define el sonido y se aplica en el siguiente `play()`.
+- `setSound` define el sonido y se aplica en el siguiente `play()`. Hoy recibe los parámetros de
+  un clic sintetizado (`ClickConfig`). Con
+  [ADR-0028](../docs/adr/0028-sound-reaches-tickwave-decoded.md) y
+  [ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md) recibirá los sonidos ya
+  decodificados, cada uno con su tono y su corte, en una sola llamada, y los preparará antes de
+  `play()`, desde el hilo de carga:
+
+  ```cpp
+  met.setSound({
+      .sampleRate  = 48000,
+      .accent      = { .sample = tickwave::load("clave.ogg"), .hz = 523.25f },     // una octava arriba
+      .beat        = { .sample = tickwave::load("wittner.ogg"), .lengthMs = 60 },  // cortado a 60 ms
+      .subdivision = { .sample = tickwave::load("hihat.ogg") },                    // como se grabó
+  });
+  ```
 - `setCountIn` define la cuenta atrás y se aplica en el siguiente `play()`:
   `setCountIn(CountInUnit::Bars, 2)` o `setCountIn(CountInUnit::Beats, 4)`, de 1 a 99.
   `setCountIn(false)` la apaga y `setCountIn(true)` la vuelve a encender con el mismo valor.
@@ -54,6 +71,62 @@ met.stop();
   dejará en ±1,0 todavía no existe (C5 en la referencia).
 
 La referencia completa de propiedades y métodos está en [docs/PROPERTIES-1.md](docs/PROPERTIES-1.md).
+
+## Cambiar el tono
+
+Cada sonido se trata como C4 (`kC4Hz`, 261,63 Hz): a esa frecuencia suena como se grabó.
+`shiftPitch` lo pone a otra frecuencia, de C1 a C7, **sin cambiar su duración**
+([ADR-0030](../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)):
+
+```cpp
+#include "tickwave/PitchShift.hpp"
+
+// Al cargar (nunca en el hilo de audio): tarda unos milisegundos
+tickwave::DecodedSound agudo = tickwave::shiftPitch(wittner, 523.25f);   // una octava arriba
+// agudo.samples.size() == wittner.samples.size(): sigue durando lo mismo
+```
+
+- Usa Signalsmith Stretch con bloques de 30 ms, que mantienen el golpe seco: en el test, un clic
+  subido tres octavas mueve su ataque 0,38 ms.
+- Hacia arriba el tono es exacto; hacia abajo, menos cuanto más grave queda: hasta 70 cents tres
+  octavas abajo.
+- A `kC4Hz` devuelve el sonido sin tocar.
+- Hoy el rango del código todavía es 200 – 4 000 Hz; pasará a C1 – C7 (32,70 – 2 093 Hz).
+- Signalsmith Stretch: commits, SHA-256 y cómo actualizarlo en
+  [third_party/signalsmith/README.md](third_party/signalsmith/README.md).
+
+## Sonidos OGG
+
+Los sets de sonidos de la app son archivos Ogg Vorbis
+([ADR-0026](../docs/adr/0026-sound-sets-ogg-vorbis.md)). `tickwave_ogg` los convierte en muestras
+mono, una vez, al cargar:
+
+```cpp
+#include "tickwave/OggDecoder.hpp"
+
+// Al cargar (nunca en el hilo de audio): bytes del archivo → muestras mono
+tickwave::DecodedSound s = tickwave::decodeOgg(bytes.data(), bytes.size());
+// s.sampleRate: la frecuencia del archivo, sin convertir
+// s.samples: un float por frame, tan largo como dice el archivo
+```
+
+- Lanza `std::invalid_argument` si no es un OGG Vorbis o si no es mono.
+- Un archivo cortado dentro del audio no se detecta: se decodifica hasta donde llega.
+- Suena igual que el original salvo la pérdida de la compresión: en el test, el clic decodificado
+  tiene la misma longitud y empieza en el mismo frame, con una correlación de 0,999.
+- Que el `Metronome` toque estas muestras todavía no existe. Está decidido cómo: la app se las
+  pasa en un `SoundSet` a `setSound()`, que las prepara
+  ([ADR-0028](../docs/adr/0028-sound-reaches-tickwave-decoded.md), §5.2 de la referencia).
+- `load()`, todavía no existe, hará en un paso lo que la app necesita: `load("clave.ogg")` lee el
+  archivo, lo decodifica, lo pasa a mono si es estéreo y lo devuelve listo para `.sample`. En
+  Android, donde los sonidos van dentro del APK y no tienen ruta, se usa con los bytes:
+  `load(bytes, size)` ([ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md)).
+- stb_vorbis: versión, commit y cómo actualizarlo en
+  [third_party/stb_vorbis/README.md](third_party/stb_vorbis/README.md).
+
+```cmake
+target_link_libraries(mi_app PRIVATE tickwave tickwave_ogg)
+```
 
 ## Compilar y probar
 

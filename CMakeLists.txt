@@ -40,6 +40,25 @@ add_executable(tickwave_pitch_tests tests/PitchShiftTest.cpp)
 target_link_libraries(tickwave_pitch_tests PRIVATE tickwave)
 add_test(NAME pitch_shift COMMAND tickwave_pitch_tests)
 
+# The marks and the timer (ADR-0021), Mute bars/beats (ADR-0025) and presets inside one run
+# (ADR-0020). The marks test reads them from a second thread.
+find_package(Threads REQUIRED)
+
+add_executable(tickwave_marks_tests tests/MarksTest.cpp)
+target_link_libraries(tickwave_marks_tests PRIVATE tickwave Threads::Threads)
+target_compile_options(tickwave_marks_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME marks COMMAND tickwave_marks_tests)
+
+add_executable(tickwave_mute_tests tests/MuteTest.cpp)
+target_link_libraries(tickwave_mute_tests PRIVATE tickwave)
+target_compile_options(tickwave_mute_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME mute COMMAND tickwave_mute_tests)
+
+add_executable(tickwave_preset_tests tests/PresetTest.cpp)
+target_link_libraries(tickwave_preset_tests PRIVATE tickwave)
+target_compile_options(tickwave_preset_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME preset COMMAND tickwave_preset_tests)
+
 add_executable(tickwave_ogg_tests tests/OggDecoderTest.cpp)
 target_link_libraries(tickwave_ogg_tests PRIVATE tickwave_ogg)
 target_compile_definitions(tickwave_ogg_tests PRIVATE

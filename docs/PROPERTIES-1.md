@@ -4,12 +4,14 @@ Lista de todas las propiedades que el motor de audio necesita para cumplir los r
 del proyecto `metronomy`, y de los métodos con los que `tickwave` las ofrece hoy. Es la
 referencia para diseñar `tickwave` hasta que cubra el motor completo.
 
-La librería tiene tres objetos y una función de apoyo, y la pieza opcional `tickwave_ogg`, dos
-funciones:
+La librería tiene tres objetos, dos tipos de datos y una función de apoyo, y la pieza opcional
+`tickwave_ogg`, dos funciones:
 
 | Objeto | Cabecera | Responsabilidad |
 |---|---|---|
-| `tickwave::Metronome` | `include/tickwave/Metronome.hpp` | **Cuándo suena**: tempo, ritmo, arranque, pausa y parada. Es el único objeto del núcleo que usa la aplicación. |
+| `tickwave::Metronome` | `include/tickwave/Metronome.hpp` | **Cuándo suena**: tempo, ritmo, arranque, pausa, parada y presets dentro de una sesión. Es el único objeto del núcleo que usa la aplicación. |
+| `tickwave::Preset` | `include/tickwave/Preset.hpp` | **Lo que se guarda con un preset**: ritmo, tempo, cuenta atrás (`CountIn`), temporizador (`Timer`) y Mute bars/beats (`MuteSpec`), en structs que se escriben con nombres. Lo recibe `startPreset` (§7.1); `CountIn`, `Timer` y `MuteSpec` también sus ajustes. |
+| `tickwave::Mark` | `include/tickwave/Mark.hpp` | **Lo que ha sonado**: desde qué frame rige cada tempo, ritmo y posición (§10). Las copia `marks()`. |
 | `tickwave::Pattern` | `include/tickwave/Pattern.hpp` | **Qué suena en cada pulso**: el ritmo de un compás, escrito como lista (§4.1). |
 | `tickwave::ClickLibrary` | `include/tickwave/ClickLibrary.hpp` | **Cómo suena**: tiene los tres sonidos ya preparados (a la frecuencia de la salida, con su tono y su corte) y los mezcla en un buffer. Lo crea el `Metronome` internamente. Hoy sintetiza los clics; con [ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md) los prepara a partir de un `SoundSet` (§13.3). |
 | `tickwave::shiftPitch` | `include/tickwave/PitchShift.hpp` | **A qué tono suena**: cambia el tono de un sonido sin cambiar su duración, con Signalsmith Stretch, copiado en `third_party/signalsmith/`. La usa `setSound()` al preparar el sonido ([ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md), §13.3). **Existe**, con sus tests. |
@@ -27,7 +29,7 @@ Fuentes leídas, todas en `../../docs/`:
 - [ENGINE.md](../../docs/ENGINE.md): contrato del motor (§3 marcas, §4 aritmética, §5 render, §6 salida, §7 render visual, §8 cambios, §9 cuenta atrás, temporizador y tempo trainer, §10 ciclo de vida).
 - [REQUIREMENTS.md](../../docs/REQUIREMENTS.md), [DOMAIN.md](../../docs/DOMAIN.md), [DATA-FORMAT.md](../../docs/DATA-FORMAT.md), [PREFERENCES.md](../../docs/PREFERENCES.md), [TESTING.md](../../docs/TESTING.md).
 - [UI-SPEC.md](../../docs/UI/UI-SPEC.md) §3 (máquina de estados del transporte) y §4.2 (hojas del temporizador, tempo trainer y mezclador).
-- Las ADR del motor: [0002](../../docs/adr/0002-sample-domain-scheduling.md), [0003](../../docs/adr/0003-integer-tick-grid.md), [0004](../../docs/adr/0004-unified-bar-schedule.md), [0006](../../docs/adr/0006-immutable-config-snapshots.md), [0008](../../docs/adr/0008-foreground-service-playback.md), [0021](../../docs/adr/0021-sound-only-engine.md), [0022](../../docs/adr/0022-speed-trainer-split-app-engine.md), [0023](../../docs/adr/0023-previews-only-while-stopped.md), [0026](../../docs/adr/0026-sound-sets-ogg-vorbis.md), [0027](../../docs/adr/0027-custom-sound-recorded-sounds-and-my-sounds.md), [0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md).
+- Las ADR del motor: [0002](../../docs/adr/0002-sample-domain-scheduling.md), [0003](../../docs/adr/0003-integer-tick-grid.md), [0004](../../docs/adr/0004-unified-bar-schedule.md), [0006](../../docs/adr/0006-immutable-config-snapshots.md), [0008](../../docs/adr/0008-foreground-service-playback.md), [0020](../../docs/adr/0020-live-mode-switches-presets-in-one-run.md), [0021](../../docs/adr/0021-sound-only-engine.md), [0022](../../docs/adr/0022-speed-trainer-split-app-engine.md), [0023](../../docs/adr/0023-previews-only-while-stopped.md), [0025](../../docs/adr/0025-mute-one-seed-a-die-per-number.md), [0026](../../docs/adr/0026-sound-sets-ogg-vorbis.md), [0027](../../docs/adr/0027-custom-sound-recorded-sounds-and-my-sounds.md), [0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md).
 
 ---
 
@@ -54,7 +56,7 @@ Trabaja con lo que el motor deja en las marcas (§10) y con el frame que se oye,
 | **Pulso** | En el siguiente pulso, como el silencio de Random beats (ENGINE §9). |
 | **Bloque** | En el siguiente bloque de audio, unos 10 ms (ENGINE §8). |
 | **Compás** | En el siguiente compás, como el silencio de Mute bars/beats, que se decide al empezar cada compás (ENGINE §9). |
-| **Inicio** | En el siguiente `play()`. |
+| **Inicio** | En el siguiente `play()`. Un preset empezado con `startPreset` trae los suyos (§7.1). |
 | **Lectura** | Dato que se lee y no se ajusta. Del motor se leen las marcas (§10); de la salida, el frame que se oye. |
 
 **En tickwave.** Si la propiedad va a estar en la librería, tanto si ya existe como si no:
@@ -90,6 +92,9 @@ Son fijas. El motor depende de ellas, y cambiarlas cambia el formato.
 | `Metronome::kMinTempo` / `kMaxTempo` | Rango de tempo, en micro-BPM | 1 – 900 BPM | DOMAIN §3 (`Tempo.MIN`, `ABSOLUTE_MAX`), DATA-FORMAT §4.5 | Sí | Sí |
 | `Metronome::kMinTempoPercent` / `kMaxTempoPercent` | Rango del porcentaje de tempo | 10 – 200 % | TP-9 | Sí | Sí |
 | `Metronome::kMinCountIn` / `kMaxCountIn` | Longitud de la cuenta atrás, en compases o en pulsos | 1 – 99 | TM-5 | Sí | Sí |
+| `Metronome::kMinTimerBars` / `kMaxTimerBars` / `kMaxTimerSeconds` | Límites del temporizador | 1 – 9999 compases; 0 – 5999 s (99:59) | TM-1, TM-2, DOMAIN §6 | Sí | Sí |
+| `Metronome::kMinMuteBars` / `kMaxMuteBars`, `kMinMutePercent` / `kMaxMutePercent` / `kMutePercentStep` | Límites de Mute bars/beats | N y M: 1 – 99; porcentaje: 5 – 95, de 5 en 5 | ST-7 a ST-9, ADR-0025 | Sí | Sí |
+| `Metronome::kMaxMarks` | Marcas que guarda el anillo; una nueva se escribe sobre la más antigua (§10) | 64 | ENGINE §3, ADR-0021 | Sí | Sí |
 | `Pattern::kAccentBit` / `kBeatBit` / `kSubdivisionBit` | Bits de sonido de un clic: acento, pulso, subdivisión; sin repetir | 0 – 3 sonidos | DOMAIN §3, DATA-FORMAT §4.5 | Sí | Sí |
 | `MAX_VOICES` | Voces simultáneas de la mezcla; en tickwave, `Metronome::kMaxVoices` | **16** | ENGINE §5 (`MAX_VOICES = 16`) | Sí | Parcial: usa 64 (ver C4) |
 
@@ -351,7 +356,7 @@ Reglas:
 
 | Propiedad | Descripción | Tipo | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
-| `state` | Estado del motor | Enum `Playing` / `Paused` / `Ended`, en cada marca (§10) | Parado hasta `play()` | Lo cambian `play`, `pause`, `resume`, `stop` y el fin del temporizador | TM-6, ENGINE §3, §10, ADR-0021 | Inmediato | Sí | Parcial: `isRunning` e `isPaused`; faltan las marcas |
+| `state` | Estado del motor | Enum `Playing` / `Paused` / `Ended`, en cada marca (§10) | Parado hasta `play()` | Lo cambian `play`, `pause`, `resume`, `stop` y el fin del temporizador | TM-6, ENGINE §3, §10, ADR-0021 | Inmediato | Sí | Sí: en cada marca, y `isRunning()` e `isPaused()` |
 | `countIn` | Cuenta atrás antes del compás 1: si suena, en compases o en pulsos, y cuántos | `{ enabled, tipo: BARS \| BEATS, n }` | Apagado, `BARS`, 1 | `n`: 1 – 99 | TM-5, ENGINE §9, UI-SPEC §4.2, DOMAIN §6 | Inicio | Sí | Sí (`setCountIn`) |
 
 Reglas (ENGINE §9, §10):
@@ -372,13 +377,64 @@ Reglas (ENGINE §9, §10):
   como si se hubiera hecho en ese momento.
 - Cada `play()` empieza desde cero, también desde la pausa: posición, temporizador y frames
   tocados.
-- Al llegar al temporizador, el motor termina y escribe una marca `Ended` en ese frame.
+- Al llegar al temporizador, el motor termina y escribe una marca `Ended` en ese frame, salvo que
+  haya un preset pendiente (§7.1). `stop()` también escribe una marca `Ended`, donde para.
 
 Los estados de la pantalla (`IDLE`, `COUNT_IN`, `PLAYING`, `PAUSED`, UI-SPEC §3), lo que falta de
 la cuenta atrás y lo que se conserva al parar (`keepCountersAfterStop`) los calcula el render con
 las marcas (ENGINE §7).
 
 Las acciones que cambian `state` son métodos: `play()`, `pause()`, `resume()` y `stop()` (§13.1).
+
+### 7.1 Presets dentro de una sesión ([ADR-0020](../../docs/adr/0020-live-mode-switches-presets-in-one-run.md))
+
+En el modo en vivo, una setlist suena en una sola sesión: `play()` la empieza, `stop()` la termina
+y los presets cambian dentro, sin parar. `startPreset(preset, At)` empieza otro preset desde su
+principio, con su cuenta atrás, en un momento musical:
+
+| `At` | Cuándo empieza |
+|---|---|
+| `EndOfBar` | En el primer frame del compás siguiente. Durante una cuenta atrás, al terminarla |
+| `EndOfPreset` | Al llegar al temporizador del preset que suena: en ese frame si es en compases, y al final de ese compás si es en segundos. Sin temporizador, nunca |
+| `Now` | En el bloque siguiente |
+
+Ejemplo, con la setlist de la vista 4.5:
+
+```cpp
+const tickwave::Preset slowBlues{
+    .pattern = tickwave::Pattern::parse("[a, b, s, b]"),
+    .tempo   = tickwave::bpm(74),
+    .countIn = {.enabled = true, .n = 2},              // la unidad no se pone: compases
+    .timer   = {.enabled = true, .bars = 12},
+};                                                     // sin mute: apagado, como en el modo en vivo
+
+met.startPreset(slowBlues, tickwave::At::Now);         // parado: lo que empieza el siguiente play()
+met.play();                                            // la cuenta atrás y después el compás 1
+met.startPreset(funkGroove, tickwave::At::EndOfPreset);  // al acabar los 12 compases
+met.startPreset(funkGroove, tickwave::At::EndOfBar);     // ⏭: al final de este compás
+met.stop();                                            // lo pendiente se descarta
+```
+
+Reglas:
+
+- El primer clic del preset nuevo cae justo donde habría caído el siguiente primer pulso del que
+  sonaba: sin hueco y sin doble clic.
+- Ahí empiezan de nuevo la posición, los frames tocados y el temporizador, y una marca lo dice
+  (§10): `preset` sube en uno y `runPlayedFrames` sigue sumando.
+- El porcentaje de tempo y el sonido no son del preset: siguen como estaban.
+- Hay un solo preset pendiente: otro `startPreset` lo sustituye y `stop()` lo descarta.
+- Un ajuste llamado mientras hay un preset pendiente cambia lo que suena, no el preset que espera.
+  Uno llamado antes del `startPreset` ya no se aplica cuando el preset ha empezado.
+- Al llegar al temporizador sin nada pendiente, la sesión termina. Con un preset pendiente, sea cual
+  sea su `At`, ese preset empieza al final del compás donde se llega al temporizador.
+- En pausa, el preset pendiente espera. Con `Now` se pone en su principio, todavía en pausa, y
+  `resume()` toca su cuenta atrás.
+- Parado, `startPreset` deja el preset que empezará el siguiente `play()`, sea cual sea `At`.
+- `getTempo()`, `getPattern()` y lo que empieza el siguiente `play()` son lo último que se pidió,
+  con un ajuste o con `startPreset`.
+- Devuelve `false` y no cambia nada si un valor del preset está fuera de rango, como los ajustes.
+- La pantalla principal usa los ajustes. Un preset de la biblioteca tocado mientras suena es
+  `startPreset(…, At::EndOfBar)`, como una fila del modo en vivo.
 
 ---
 
@@ -388,9 +444,10 @@ Todo se mide en **frames**, nunca con un reloj de pared (ENGINE §9, ADR-0002).
 
 | Propiedad | Descripción | Tipo | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
-| `timer` | Temporizador: si está armado, en compases o en segundos, y cuántos | `{ enabled, tipo: BARS \| TIME, bars, seconds }` | Apagado, `BARS`, 16, 0 | `bars`: 1 – 9999; `seconds`: 0 – 5999 (99:59); 0 = sin tiempo | TM-1, TM-2, ENGINE §9, DOMAIN §6 | Inicio: se convierte a un frame absoluto | Sí | No |
-| `timerExpiryFrame` | Frame absoluto en el que el temporizador termina el sonido | Long, frames | — (derivado) | — | TM-1, TM-2, TESTING §2.4 | Inicio | Sí | No |
-| `playedFrames` | Frames realmente tocados desde el compás 1, sin pausas ni cuenta atrás | Long, frames | 0 | Desde el primer frame del compás 1, sin cuenta atrás ni pausas. Va en cada marca (§10) | TM-4, ENGINE §9 | Lectura | Sí | No |
+| `timer` | Temporizador: si está armado, en compases o en segundos, y cuántos | `Timer { enabled, unit: Bars \| Time, bars, seconds }` | Apagado, `Bars`, 16, 0 | `bars`: 1 – 9999; `seconds`: 0 – 5999 (99:59); 0 = sin tiempo | TM-1, TM-2, ENGINE §9, DOMAIN §6 | Inicio | Sí | Sí (`setTimer`) |
+| `timerExpiryFrame` | Frame en el que el temporizador termina el sonido: en compases, el primero del compás que sigue al último; en segundos, el frame exacto en que los frames tocados llegan a ellos | Long, frames | — (derivado) | — | TM-1, TM-2, TESTING §2.4 | Inicio | Sí | Sí (la marca `Ended` está en él) |
+| `playedFrames` | Frames realmente tocados desde el compás 1 del preset, sin pausas ni cuenta atrás | Long, frames | 0 | Desde el primer frame del compás 1, sin cuenta atrás ni pausas; empieza de nuevo con cada preset. Va en cada marca (§10) | TM-4, ENGINE §9 | Lectura | Sí | Sí |
+| `runPlayedFrames` | Frames tocados en toda la sesión, desde `play()`, sumando cada preset, sin pausas ni cuentas atrás | Long, frames | 0 | Va en cada marca (§10) | TM-7, ADR-0020 | Lectura | Sí | Sí |
 
 Reglas (ENGINE §9, TESTING §2.4):
 
@@ -398,13 +455,14 @@ Reglas (ENGINE §9, TESTING §2.4):
 - La cuenta atrás no entra en los frames tocados.
 - Un temporizador de N segundos termina exactamente en el frame de N segundos.
 - Pausar justo en un pulso no hace avanzar el temporizador.
-- El temporizador solo se arma si `enabled` es verdadero y, con `TIME`, si `seconds` es mayor que 0. Apagarlo conserva sus valores.
+- El temporizador solo se arma si `enabled` es verdadero y, con `Time`, si `seconds` es mayor que 0. Apagarlo conserva sus valores.
+- `setTimer` se aplica en el siguiente `play()`; un preset empezado con `startPreset` trae el suyo.
+- Con un preset pendiente, el temporizador no termina la sesión: empieza ese preset (§7.1).
 
 Los contadores (TM-8), el tiempo transcurrido (TM-4), los tiempos del modo en vivo (TM-7), el
 reinicio del contador de compases y lo que se conserva al parar (TM-9) son del render: los hace con
-`playedFrames` y la posición de las marcas (ENGINE §7). Sus preferencias no están aquí. Con
-ADR-0020, todavía propuesta, cada marca lleva además `runPlayedFrames`, para el tiempo de la
-setlist.
+`playedFrames` y la posición de las marcas (ENGINE §7). Sus preferencias no están aquí. El tiempo
+de la setlist sale de `runPlayedFrames`, que también va en cada marca (ADR-0020).
 
 ---
 
@@ -483,17 +541,17 @@ tempo   100 ──── 105 ──── 110 ──── 115 ─ 130 ───
 
 | Propiedad | Descripción | Tipo | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
-| `muteEnabled` | Interruptor de Mute bars/beats | Bool | `false` | — | ST-5, ST-7 a ST-9 | Encenderlo: compás o pulso siguiente. Apagarlo: clic siguiente | Sí | No |
-| `regularBars` | Silencia M compases de cada N tocados | Activo; tocar N compases y silenciar M | Apagado; 3 y 1 | N y M: 1 – 99 | ST-7 | Compás | Sí | No |
-| `randomBars` | Silencia compases al azar con un porcentaje que puede crecer | Activo; porcentaje; `increaseOver` | Apagado; 20 %; Off | Porcentaje: 5 – 95 %, en pasos de 5; `increaseOver`: Off, 30 s, 1 m, 2 m, 5 m | ST-8 | Compás | Sí | No |
-| `randomBeats` | Silencia pulsos al azar con un porcentaje que puede crecer | Activo; porcentaje; `increaseOver` | Apagado; 20 %; Off | Como `randomBars` | ST-9 | Pulso | Sí | No |
-| `seed` | Semilla del azar de `randomBars` y `randomBeats`: con la misma semilla se callan siempre los mismos compases y pulsos | `uint64`, opcional | Vacía: tickwave genera una en cada `play()` | Cualquier `uint64` | TESTING §2.4 | `play()`; dada mientras suena, desde el compás o pulso siguiente | Sí | No |
+| `muteEnabled` | Interruptor de Mute bars/beats | Bool | `false` | — | ST-5, ST-7 a ST-9 | Encenderlo: compás o pulso siguiente. Apagarlo: clic siguiente | Sí | Sí (`setMute`) |
+| `regularBars` | Silencia M compases de cada N tocados | Activo; tocar N compases y silenciar M | Apagado; 3 y 1 | N y M: 1 – 99 | ST-7 | Compás | Sí | Sí |
+| `randomBars` | Silencia compases al azar con un porcentaje que puede crecer | Activo; porcentaje; `increaseOver` | Apagado; 20 %; Off | Porcentaje: 5 – 95 %, en pasos de 5; `increaseOver`: Off, 30 s, 1 m, 2 m, 5 m | ST-8 | Compás | Sí | Sí |
+| `randomBeats` | Silencia pulsos al azar con un porcentaje que puede crecer | Activo; porcentaje; `increaseOver` | Apagado; 20 %; Off | Como `randomBars` | ST-9 | Pulso | Sí | Sí |
+| `seed` | Semilla del azar de `randomBars` y `randomBeats`: con la misma semilla se callan siempre los mismos compases y pulsos | `uint64`, opcional | Vacía: tickwave genera una en cada `play()` | Cualquier `uint64` | TESTING §2.4 | `play()`; dada mientras suena, desde el compás o pulso siguiente | Sí | Sí (`getMuteSeed`) |
 
 Reglas de Mute bars/beats (ENGINE §9, [ADR-0025](../../docs/adr/0025-mute-one-seed-a-die-per-number.md)):
 
 - Los tres modos se combinan y un clic calla si cualquiera lo silencia. Un pulso silenciado calla también sus subdivisiones.
 - **`regularBars`** empieza su ciclo en el compás 1, y otra vez en el compás donde entra un cambio cuando se enciende o cambian N o M, tocando primero sus N compases. Un cambio de ritmo no lo reinicia.
-- **`randomBars` y `randomBeats`** tiran un dado al empezar cada compás o pulso. Compases y pulsos se numeran desde el compás 1, sin la cuenta atrás; los pulsos, seguidos, sin volver a 0 en cada compás. El dado mezcla la semilla, el modo (compases o pulsos), el preset (el `preset` de la marca, para que un preset empezado dentro de una sesión no repita su principio) y el número, y da de 0 a 9999, siempre lo mismo para los mismos cuatro. Calla si sale por debajo de la probabilidad en vigor, en centésimas de punto: 20 % es 2000. Los dos dados son independientes: un modo nunca cambia lo que calla el otro. No guarda estado ni reserva memoria.
+- **`randomBars` y `randomBeats`** tiran un dado al empezar cada compás o pulso. Compases y pulsos se numeran desde el compás 1, sin la cuenta atrás; los pulsos, seguidos, sin volver a 0 en cada compás. El dado mezcla la semilla, el modo (compases o pulsos), el preset (el `preset` de la marca: 1 tras `play()` y uno más en cada preset empezado dentro de la sesión, para que no repita su principio, §7.1) y el número, y da de 0 a 9999, siempre lo mismo para los mismos cuatro. Calla si sale por debajo de la probabilidad en vigor, en centésimas de punto: 20 % es 2000. Los dos dados son independientes: un modo nunca cambia lo que calla el otro. No guarda estado ni reserva memoria.
 - **`increaseOver`** sube el porcentaje desde 0 % en ese tiempo tocado, medido en frames tocados desde donde empieza la subida: el compás 1, o el compás o pulso donde se enciende el modo o cambia su tiempo de `increaseOver`. Cambiar solo el porcentaje no la reinicia: sigue donde iba, hacia el porcentaje nuevo. Ejemplo: `randomBars` al 20 % con 2 minutos, encendido en el minuto 5 de la sesión: 0 % en el 5, 10 % en el 6 y 20 % en el 7.
 - **La semilla:** un `setMute()` sin semilla mientras suena conserva la de la sesión, así que mover un slider nunca vuelve a sortear. Con semilla, se usa desde el compás o pulso siguiente y en cada `play()` después, hasta un `setMute()` sin ella. `getMuteSeed()` la devuelve también después de `stop()`.
 - **Cambios mientras suena:** encender o cambiar un valor se aplica en el compás siguiente (`regularBars`, `randomBars`) o en el pulso siguiente (`randomBeats`); apagar Mute bars/beats, o desmarcar el modo que calla lo que suena, en el clic siguiente.
@@ -508,19 +566,22 @@ Es lo único que el motor publica mientras suena (ENGINE §3,
 esto*. Se escribe cada vez que eso cambia, en el frame donde el cambio entra en vigor: al empezar,
 al llegar al compás 1 tras la cuenta atrás, al cambiar el tempo o el ritmo (también con un paso
 programado del speed trainer, §9.1), cuando Mute
-bars/beats empieza o deja de callar, en una pausa, al reanudar y al terminar.
+bars/beats empieza o deja de callar, en una pausa, al reanudar, al empezar otro preset (§7.1) y
+al terminar, con `stop()` o con el temporizador.
 
 | Campo | Tipo | Qué dice | Para qué la usa el render | En tickwave | Implementado |
 |---|---|---|---|---|---|
-| `frame` | Long, frames | Primer frame en el que vale. Se cuentan desde `play()`, todos, también los de la pausa: es la cuenta que la salida devuelve como oída | Elegir la marca que vale para el frame que se oye | Sí | No |
-| `state` | `Playing` / `Paused` / `Ended` | Si la posición avanza (§7) | El estado de la pantalla (UI-SPEC §3) | Sí | No |
-| `microBpm` | Long, micro-BPM | Tempo desde ese frame | Avanzar la posición; la lectura de BPM mientras el speed trainer la mueve | Sí | No |
-| `pattern` | `Pattern` | Ritmo desde ese frame | Luces, rejilla, destello, vibración | Sí | No |
-| `tick` | Long, ticks | Posición en ese frame, desde el primer pulso del compás 1; negativa durante la cuenta atrás | Todo lo que se mueve; lo que falta de la cuenta atrás (TM-5) | Sí | No |
-| `bar`, `barTick` | Long | El compás `bar` (0 es el compás 1) empieza en el tick `barTick` | Bar y Beat (TM-8) | Sí | No |
-| `countInBar` | Int | Pulsos entre dos acentos de la cuenta atrás; 0 si no hay | La cuenta atrás en compases: 4.4 … 1.1 (TM-5) | Sí | No |
-| `playedFrames` | Long, frames | Frames tocados hasta ese frame (§8) | El tiempo transcurrido y lo que se conserva al parar (TM-4, TM-9) | Sí | No |
-| `muted` | Bool | Si Mute bars/beats calla el compás o el pulso que empieza en ese frame (§9) | No dar destello ni vibración en lo que no suena | Sí | No |
+| `frame` | Long, frames | Primer frame en el que vale. Se cuentan desde `play()`, todos, también los de la pausa: es la cuenta que la salida devuelve como oída | Elegir la marca que vale para el frame que se oye | Sí | Sí |
+| `state` | `Playing` / `Paused` / `Ended` | Si la posición avanza (§7) | El estado de la pantalla (UI-SPEC §3) | Sí | Sí |
+| `microBpm` | Long, micro-BPM | Tempo desde ese frame | Avanzar la posición; la lectura de BPM mientras el speed trainer la mueve | Sí | Sí |
+| `pattern` | `Pattern` | Ritmo desde ese frame | Luces, rejilla, destello, vibración | Sí | Sí |
+| `tick` | Long, ticks | Posición en ese frame, desde el primer pulso del compás 1; negativa durante la cuenta atrás | Todo lo que se mueve; lo que falta de la cuenta atrás (TM-5) | Sí | Sí |
+| `bar`, `barTick` | Long | El compás `bar` (0 es el compás 1) empieza en el tick `barTick` | Bar y Beat (TM-8) | Sí | Sí |
+| `countInBar` | Int | Pulsos entre dos acentos de la cuenta atrás; 0 si no hay | La cuenta atrás en compases: 4.4 … 1.1 (TM-5) | Sí | Sí |
+| `playedFrames` | Long, frames | Frames tocados del preset hasta ese frame (§8) | El tiempo transcurrido y lo que se conserva al parar (TM-4, TM-9) | Sí | Sí |
+| `muted` | Bool | Si Mute bars/beats calla el compás o el pulso que empieza en ese frame (§9) | No dar destello ni vibración en lo que no suena | Sí | Sí |
+| `preset` | Int | 1 tras `play()`, uno más en cada preset empezado dentro de la sesión (§7.1) | En la marca del frame que se oye, el preset que suena; en la más nueva, que el preset ya ha empezado | Sí | Sí |
+| `runPlayedFrames` | Long, frames | Frames tocados en toda la sesión hasta ese frame (§8) | El tiempo de la setlist (TM-7) | Sí | Sí |
 
 Reglas:
 
@@ -528,6 +589,10 @@ Reglas:
   equivoca al lector hasta la siguiente.
 - El hilo de audio las escribe en un anillo fijo, sin reservar memoria ni esperar a un bloqueo.
   Se leen enteras, desde cualquier hilo.
+- El anillo guarda 64 marcas (`kMaxMarks`). Con el anillo lleno, la marca nueva se escribe sobre la
+  más antigua: el hilo de audio nunca espera a que haya sitio ni descarta la nueva.
+- `marks(out, max)` copia las más nuevas, como mucho `max`, de la más antigua a la más nueva, y
+  devuelve cuántas.
 - Nada para la pantalla: ni contadores, ni tiempos con formato, ni lo que falta de la cuenta
   atrás, ni el estado de un botón.
 
@@ -547,7 +612,7 @@ Al motor llegan sus acciones (DATA-FORMAT §3.1), que la app convierte en llamad
 `TAP_TEMPO` en `setTempo()`, con el tempo que la app calcula de los toques (TP-6), o en `play()` si
 está parado y la preferencia lo pide (TP-7); `MUTE` en `masterVolume` a 0, o de vuelta al volumen
 que tenía (§5); y `PREVIOUS_ITEM` / `NEXT_ITEM`, en modo en vivo, en un cambio de preset
-(ADR-0020, propuesta). El motor no sabe de dónde vienen (PREFERENCES §5).
+(`startPreset` con `At::EndOfBar`, §7.1). El motor no sabe de dónde vienen (PREFERENCES §5).
 
 El tap tempo es de la app: mide los toques con la hora del evento, y el motor no usa relojes de
 pared (R1, §16). Realinear la fase con los toques mientras suena (TP-8) sí necesita al motor: un
@@ -593,12 +658,20 @@ aún lo crea `play()`.
 | `setCountIn(bool)` | `countIn.enabled` (§7). La apaga o la enciende sin cambiar la unidad ni la longitud | — |
 | `setTempoAt(int64 tempo, int64 beat)` | `scheduledTempo` (§9.1). **No existe todavía** | Devuelve `false` y no cambia nada si el tempo está fuera de rango o el pulso ya pasó |
 | `cancelTempoAt()` | Borra `scheduledTempo` (§9.1). **No existe todavía** | — |
-| `setMute(const MuteSpec&)` | Mute bars/beats entero (§9.3): `enabled`, `regularBars`, `randomBars`, `randomBeats` y `seed`. Sustituye todo: lo que no se rellena vuelve a su valor por defecto, así que la app manda siempre su copia completa. **No existe todavía** | Devuelve `false` y no cambia nada si N o M no está entre 1 y 99, un porcentaje no está entre 5 y 95 o no es múltiplo de 5, o `increaseOverSeconds` no es 0, 30, 60, 120 o 300 |
+| `setTimer(const Timer&)` | `timer` (§8). Se aplica en el siguiente `play()` | Devuelve `false` y no cambia nada si `bars` no está entre 1 y 9999 o `seconds` entre 0 y 5999 |
+| `setMute(const MuteSpec&)` | Mute bars/beats entero (§9.3): `enabled`, `regularBars`, `randomBars`, `randomBeats` y `seed`. Sustituye todo: lo que no se rellena vuelve a su valor por defecto, así que la app manda siempre su copia completa | Devuelve `false` y no cambia nada si N o M no está entre 1 y 99, un porcentaje no está entre 5 y 95 o no es múltiplo de 5, o `increaseOverSeconds` no es 0, 30, 60, 120 o 300 |
+
+**Presets** (§7.1, ADR-0020)
+
+| Método | Qué hace | Con un valor inválido |
+|---|---|---|
+| `startPreset(const Preset&, At)` | Empieza otro preset desde su principio, sin parar, en el momento `At`: `EndOfBar`, `EndOfPreset` o `Now`. Parado, deja el preset que empieza el siguiente `play()` | Devuelve `false` y no cambia nada si el tempo, la cuenta atrás, el temporizador o Mute bars/beats del preset está fuera de rango |
 
 - `tickwave::bpm(n)` da *n* BPM en micro-BPM: `bpm(120)` es `120 000 000`.
 - Si un ajuste se llama varias veces antes de aplicarse, gana el último valor.
 
-**Lecturas.** Devuelven lo último pedido, que puede no estar sonando todavía.
+**Lecturas.** Devuelven lo último pedido, con un ajuste o con `startPreset` (§7.1), que puede no
+estar sonando todavía.
 
 | Método | Devuelve |
 |---|---|
@@ -607,7 +680,8 @@ aún lo crea `play()`.
 | `getTempoAfterPercent()` | `int64`, en micro-BPM: el tempo con el porcentaje (§3) |
 | `getPattern()` | `const Pattern&` |
 | `getSound()` | `const SoundSet&`: el último pedido. Hoy, `const ClickConfig&` |
-| `getMuteSeed()` | `std::optional<uint64_t>`: la semilla de Mute bars/beats en uso, la dada o la generada, también después de `stop()`; vacía antes del primer `play()`, porque 0 es una semilla válida. **No existe todavía** (§9.3) |
+| `getMuteSeed()` | `std::optional<uint64_t>`: la semilla de Mute bars/beats en uso, la dada o la generada, también después de `stop()`; vacía antes del primer `play()`, porque 0 es una semilla válida (§9.3) |
+| `marks(Mark*, size_t max)` | `size_t`: copia en el array las marcas más nuevas, como mucho `max` y `kMaxMarks`, de la más antigua a la más nueva, y devuelve cuántas (§10). Desde cualquier hilo; cada marca copiada está entera |
 
 **Transporte**
 
@@ -616,8 +690,8 @@ aún lo crea `play()`.
 | `play()` | Pone en uso el sonido que preparó `setSound()` (hoy crea el `ClickLibrary`) y empieza desde el primer pulso, o desde la cuenta atrás si está encendida. Siempre desde el principio, también en pausa | EN-6 | Inmediato |
 | `pause()` | Congela la posición: los clics que sonaban terminan y no suena nada nuevo. No hace nada si está parado | EN-7, TM-6 | Inmediato; la pausa no hace avanzar el temporizador |
 | `resume()` | Sigue desde donde quedó la pausa, sin añadir cuenta atrás. No hace nada si no está en pausa | EN-7, TM-6 | Inmediato |
-| `stop()` | Para y descarta los clics que aún suenan. Silencio hasta el siguiente `play()` | — | Inmediato |
-| `isRunning()` | `true` entre `play()` y `stop()`, también en pausa | — | Lectura |
+| `stop()` | Termina la sesión: descarta el preset pendiente y los clics que aún suenan, y escribe una marca `Ended`. Silencio hasta el siguiente `play()` | — | Inmediato |
+| `isRunning()` | `true` entre `play()` y `stop()` o el final del temporizador, también en pausa | — | Lectura |
 | `isPaused()` | `true` entre `pause()` y `resume()`, `play()` o `stop()` | — | Lectura |
 
 Las reglas de la pausa y de la cuenta atrás están en §7.
@@ -735,12 +809,12 @@ no existen todavía.
 
 | Quién llama | Métodos |
 |---|---|
-| Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `setMute` (cuando exista), `play`, `pause`, `resume`, `stop`, `preview` (cuando exista) y las lecturas |
+| Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `setTimer`, `setMute`, `startPreset`, `play`, `pause`, `resume`, `stop`, `preview` (cuando exista) y las lecturas |
 | Hilo de carga (IO), o cualquier otro que no sea el de audio | `setSound` ([ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md)), y las funciones `load`, `decodeOgg` y `shiftPitch` |
 | Hilo de audio: el de la salida, que en Android es el callback de Oboe ([ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) | `render` |
+| Cualquier hilo | `marks` |
 
-- `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `setMute` (cuando exista), `pause` y
-  `resume` son seguros mientras suena.
+- Todos los ajustes, `startPreset`, `pause` y `resume` son seguros mientras suena.
 - La semilla de Mute bars/beats se genera en `play()`, en el hilo de control: `std::random_device`
   puede tardar, y el hilo de audio no puede esperar.
 - **`setSound()` puede ejecutarse a la vez que `play()`** (ADR-0031). Prepara el sonido sin tocar
@@ -751,8 +825,10 @@ no existen todavía.
   bloque a que `render()` suelte el sonido de prueba (§5.1).
 - **`play()` y `stop()` no pueden ejecutarse a la vez que `render()`.** Si la UI los llama
   directamente, hay que enviarlos al hilo de audio.
-- `render` no reserva memoria y no espera a ningún bloqueo (R2, §16): si el hilo de control está
-  escribiendo un ritmo, `render` lo toma en el bloque siguiente (ver C14). La única reserva, el
+- `render` no reserva memoria y no espera a ningún bloqueo (R2, §16). Los ajustes le llegan como
+  una copia entera de la configuración, y el preset pendiente en otra, cada una en dos huecos y un
+  índice atómico (ADR-0020): si el hilo de control está escribiendo justo el hueco que lee,
+  `render` se queda con lo que tenía y lo toma en el bloque siguiente (C14). La única reserva, el
   `ClickLibrary`, ocurre en `setSound()` y en `preview()`, fuera del hilo de audio (hoy, en
   `play()`). `render` nunca copia ni suelta un `shared_ptr` (§5.2).
 
@@ -781,6 +857,13 @@ met.setTempo(tickwave::bpm(84));                                   // al siguien
 met.setPattern(tickwave::Pattern::parse("[a, b, b]"));             // al siguiente clic
 met.pause();                                                       // se queda donde está
 met.resume();                                                      // sigue desde ahí
+met.startPreset({.pattern = tickwave::Pattern::parse("[a, b, b]"),
+                 .tempo   = tickwave::bpm(120)},
+                tickwave::At::EndOfBar);                           // otro preset, al final del compás
+
+// En cualquier hilo, para dibujar:
+tickwave::Mark marcas[tickwave::Metronome::kMaxMarks];
+const std::size_t n = met.marks(marcas, tickwave::Metronome::kMaxMarks);   // de la más antigua a la más nueva
 ```
 
 ---
@@ -794,7 +877,7 @@ met.resume();                                                      // sigue desd
 | EN-3 Motor en C++, sin asignaciones en el bucle | Reglas de `render` (en tickwave, sin reserva) | Sí | Parcial: motor en C++20 (ADR-0016) y `render` sin reserva, pero no hay test de asignaciones (TESTING §3) |
 | EN-4 Cambios en vivo sin parar ni perder fase (sin el sonido) | `tempo`, `pattern` (C1); el sonido en el siguiente start (ADR-0018) | Sí | Sí: tempo y ritmo |
 | EN-6 Primer pulso íntegro | Arranque al primer frame; un sonido grabado empieza en su primer frame, el remuestreo no lo mueve (ADR-0028) y el cambio de tono lo mueve menos de 2 ms (ADR-0030); el sonido se prepara antes de `play()` (ADR-0031); `attackMs` en el set por defecto | Sí | Parcial: sí con el clic sintetizado; falta el remuestreo |
-| EN-7 Pausa sin doble disparo | `pause()` (§13.1), `timerExpiryFrame` | Sí | Parcial: la pausa no pierde ni repite clics; falta el temporizador |
+| EN-7 Pausa sin doble disparo | `pause()` (§13.1), `timerExpiryFrame` | Sí | Sí |
 | TP-1 Rango de tempo | `tempo` (1 – 900 BPM). El tope de la preferencia Max BPM lo aplica la app antes de llamar a `setTempo()` | Sí: el rango 1–900. Max BPM es de la app | Sí |
 | TP-6 y TP-7 Tap tempo y tap-to-start | `tempo` (`setTempo()`), `play()` | No: la app calcula el tempo de los toques y llama al motor (§11) | — |
 | TP-8 Tap-to-realign | Un método que mueva la fase sin cambiar el tempo; no existe todavía | Pendiente (C16) | No |
@@ -805,7 +888,7 @@ met.resume();                                                      // sigue desd
 | ME-6 Compás solo audible con acentos | Regla del `pattern` | Sí | Sí |
 | MO-3 Rejilla avanzada | `soundsOfClick`, `pattern` | Sí | Sí (ADR-0019) |
 | MO-4 Generador de polirritmias | `polyrhythmSpec` (en la app) | No: es de la app | — |
-| Lo que se ve: VI-1 a VI-4, EN-5, TM-3, TM-8, TM-9, y en pantalla TM-4 y TM-5 | Las marcas (§10). Lo demás es del render | Solo las marcas; lo demás es del render | No |
+| Lo que se ve: VI-1 a VI-4, EN-5, TM-3, TM-8, TM-9, y en pantalla TM-4 y TM-5 | Las marcas (§10). Lo demás es del render | Solo las marcas; lo demás es del render | Sí: las marcas |
 | VI-5 Modo silencioso | `masterVolume` a 0, que pone la app (§5). `render()` sigue escribiendo frames, así que el render tiene qué seguir | Sí: `masterVolume`. El silencio es de la app | No (C10) |
 | SN-1 Sets de sonido | `soundSet`, `sampleConversion`; el `SoundSet` (§5.2) | Sí: recibe los sonidos decodificados. Los archivos los lee la app (ADR-0028) | No |
 | SN-2 Sonido propio | `customSound`, `customAccentHz`, `customBeatHz`, `customSubdivisionHz`, `customAccentLengthMs`, `customBeatLengthMs`, `customSubdivisionLengthMs`, `pitchShift`, `sampleConversion`; el clic de prueba, con `preview` (§5.1) | Sí | Parcial: `shiftPitch` existe; el resto todavía es un tono sintetizado (ADR-0027 a ADR-0031) |
@@ -815,11 +898,12 @@ met.resume();                                                      // sigue desd
 | SN-5 Silencio | `masterVolume` a 0, que pone la app (§5) | Sí: `masterVolume`. El silencio es de la app | No (C10) |
 | SN-6 Paneo | Ninguna: lo aplica la salida al pasar a estéreo (§2). Los clics de prueba también se panean, porque salen por `render()` (§5.1) | No: es de la salida | — |
 | ST-1 a ST-4 Speed trainer | `scheduledTempo` (§9.1); en la app, `speedTrainerEnabled`, `stepBpm`, `maximumTempoOn`, `maximumBpm`, `trigger`, `shape` (§9.2) | Solo `scheduledTempo`; el resto es de la app (C18) | No |
-| ST-7 a ST-9 Mute bars/beats | `muteEnabled`, `regularBars`, `randomBars`, `randomBeats`, `seed`; `setMute()`, `getMuteSeed()` ([ADR-0025](../../docs/adr/0025-mute-one-seed-a-die-per-number.md)) | Sí | No |
-| TM-1 y TM-2 Temporizador | `timer`, `timerExpiryFrame` | Sí | No |
-| TM-4 Tiempo transcurrido | `playedFrames` (§8) | Sí: `playedFrames`. Lo que se ve es del render | No |
+| ST-7 a ST-9 Mute bars/beats | `muteEnabled`, `regularBars`, `randomBars`, `randomBeats`, `seed`; `setMute()`, `getMuteSeed()` ([ADR-0025](../../docs/adr/0025-mute-one-seed-a-die-per-number.md)) | Sí | Sí |
+| TM-1 y TM-2 Temporizador | `timer`, `timerExpiryFrame` | Sí | Sí |
+| TM-4 Tiempo transcurrido | `playedFrames` (§8) | Sí: `playedFrames`. Lo que se ve es del render | Sí |
 | TM-5 Cuenta atrás | `countIn` | Sí: los clics. Lo que se ve es del render | Sí |
 | TM-6 Pausa | `pause()`, `resume()` (§13.1) | Sí | Sí |
+| TM-7 El modo en vivo: temporizador y tiempos | `startPreset` con `At::EndOfPreset` (§7.1), `runPlayedFrames` (§8) | Sí: el cambio de preset y los frames de la sesión. Lo que se ve es del render | Sí |
 | NF-1 Exactitud de 30 min a 1, 60, 300 y 900 BPM | `kTicksPerBeat`, `ticksToFrames` | Sí | Sí (probado para un millón de pulsos a 137 BPM) |
 | NF-4 Estabilidad en casos frágiles (1 pulso, números extremos) | Validación de rangos | Sí | Parcial |
 
@@ -888,11 +972,11 @@ mismo paso que la frecuencia: primero `shiftPitch`, que no cambia la duración, 
 de la salida y luego el corte. Falta implementarlo, salvo `shiftPitch`.
 
 **C10. Partes del motor que tickwave no tiene todavía.**
-Temporizador, Mute bars/beats y `setTempoAt` (§9), frames tocados, marcas, volumen maestro, mezclador, limitador y `preview` (§5.1). Cada
+`setTempoAt` (§9.1), volumen maestro, mezclador, limitador y `preview` (§5.1). El temporizador, Mute
+bars/beats, los frames tocados, las marcas y `startPreset` existen desde el 2026-11-24 (ADR-0020). Cada
 una está marcada como **Sí** en *En tickwave* y **No** en *Implementado*. Dónde van:
 
 - El volumen maestro y el limitador, al final de `render()`, en `finish` (ENGINE §5).
-- Las marcas, en el `Metronome`: las escribe `render()` en un anillo fijo (ENGINE §3, ADR-0021).
 
 La cuenta atrás ya suena; lo que se ve de ella es del render. La salida a dispositivo no es de
 tickwave: es `:core:audio`, que recibe los bloques mono de `render()`, los pasa a estéreo, los
@@ -927,18 +1011,19 @@ acarreo de resto de §4.3; tickwave lo coloca desde el último cambio de tempo, 
 (§1, *Precisión*). Las dos tienen un error de menos de una muestra que no se acumula, pero ENGINE §4
 se declara normativa.
 
-**C14. Liberación de las instantáneas de configuración.**
+**C14. Liberación de las instantáneas de configuración. Resuelto (2026-11-24), [ADR-0020](../../docs/adr/0020-live-mode-switches-presets-in-one-run.md).**
 ADR-0006 y ENGINE §3 usan una referencia atómica a una instantánea inmutable. El hilo de audio no puede
 liberar la instantánea anterior, así que hay que decidir cómo se libera (cola de retirada, doble buffer u
 otro mecanismo).
-Hoy tickwave no usa instantáneas: el tempo pasa por un atómico y el ritmo por un `std::mutex` que
-`render()` toma con `try_lock`. Nunca espera, pero ENGINE §3 pide comunicar sin bloqueos y ENGINE §5
-prohíbe `std::mutex` en el hilo de audio.
+Decidido: la instantánea es de tickwave. Cada ajuste publica la configuración entera, un valor sin
+nada en el heap (`Pattern` tiene tamaño fijo), en dos huecos y un índice atómico, así que no hay
+nada que liberar. El `std::mutex` y el `try_lock` del ritmo ya no existen.
 
 **C15. Marcas ([ADR-0021](../../docs/adr/0021-sound-only-engine.md)).**
-Los campos de §10 son los que el render necesita hoy. Quedan abiertos el tamaño del anillo; si
-tickwave da también la conversión de una marca y un frame a una posición, probada contra `render`
-en el host. Decidido (2026-11-11): el destello y la vibración callan con Mute bars/beats, así que
+Los campos de §10 son los que el render necesita hoy. Decidido (2026-11-24): el anillo guarda 64
+marcas y una nueva se escribe sobre la más antigua; las marcas llevan además `preset` y
+`runPlayedFrames` (ADR-0020). Queda abierto si tickwave da también la conversión de una marca y un
+frame a una posición, probada contra `render` en el host. Decidido (2026-11-11): el destello y la vibración callan con Mute bars/beats, así que
 la marca lleva `muted`, porque los compases y pulsos al azar se sortean dentro de tickwave.
 
 **C16. Realinear con los toques (TP-8).**
@@ -986,7 +1071,7 @@ metrónomo sonando. Decidido:
   arrastra una barra no suena nada.
 - Un `preview` nuevo corta al que suena, sin fundido.
 - El cambio de sonido lo hace la librería, dentro de `preview()`, con dos avisos atómicos (§5.1).
-  Para la escucha previa, eso resuelve lo que C14 sigue teniendo abierto para las instantáneas. El
+  Para la escucha previa, eso resolvió lo que C14 tenía abierto para las instantáneas. El
   mismo mecanismo podría quitar a `play()` y `stop()` la regla de no ejecutarse a la vez que
   `render()` (§13.4); no está decidido.
 

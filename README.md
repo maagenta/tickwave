@@ -63,14 +63,62 @@ met.stop();
   `setCountIn(CountInUnit::Bars, 2)` o `setCountIn(CountInUnit::Beats, 4)`, de 1 a 99.
   `setCountIn(false)` la apaga y `setCountIn(true)` la vuelve a encender con el mismo valor.
   En compases se acentúa el primer pulso de cada compás; en pulsos, ninguno.
+- `setTimer` define el temporizador y se aplica en el siguiente `play()`: `setTimer({.enabled =
+  true, .bars = 16})` para tras 16 compases, `setTimer({.enabled = true, .unit =
+  tickwave::TimerUnit::Time, .seconds = 90})` tras 1:30 tocados, en ese frame exacto. Cuenta
+  desde el compás 1, sin la cuenta atrás ni las pausas.
+- `setMute` define Mute bars/beats entero: compases regulares (tocar N, callar M) y compases y
+  pulsos al azar, con un porcentaje que puede subir desde 0 % (*Increase over*). Callar un pulso
+  calla sus subdivisiones; la cuenta atrás nunca se calla. Con la misma semilla (`.seed`) se callan
+  siempre los mismos; sin ella, tickwave sortea una en cada `play()`, y `getMuteSeed()` la devuelve.
 - `play()` empieza siempre desde el principio, también en pausa. `pause()` congela la
   posición: los clics que sonaban terminan y no suena nada nuevo. `resume()` sigue desde ahí,
-  sin cuenta atrás.
-- `play()` y `stop()` no pueden llamarse a la vez que `render()`; `pause()` y `resume()` sí.
+  sin cuenta atrás. `stop()` termina la sesión.
+- `play()` y `stop()` no pueden llamarse a la vez que `render()`; los ajustes, `startPreset`,
+  `pause()` y `resume()` sí. `marks()` se llama desde cualquier hilo.
 - Si varios sonidos suenan a la vez, se suman. La suma puede pasar de 1,0: el limitador que la
   dejará en ±1,0 todavía no existe (C5 en la referencia).
 
 La referencia completa de propiedades y métodos está en [docs/PROPERTIES-1.md](docs/PROPERTIES-1.md).
+
+## Presets dentro de una sesión
+
+En el modo en vivo, una setlist suena sin parar entre una canción y la siguiente
+([ADR-0020](../docs/adr/0020-live-mode-switches-presets-in-one-run.md)). `startPreset` empieza
+otro preset desde su principio, con su cuenta atrás, en un momento musical, y su primer clic cae
+justo donde habría caído el siguiente primer pulso:
+
+```cpp
+const tickwave::Preset slowBlues{
+    .pattern = tickwave::Pattern::parse("[a, b, s, b]"),
+    .tempo   = tickwave::bpm(74),
+    .countIn = {.enabled = true, .n = 2},           // lo que no se pone queda por defecto
+    .timer   = {.enabled = true, .bars = 12},
+};
+
+met.startPreset(slowBlues, tickwave::At::Now);       // parado: lo que empieza el siguiente play()
+met.play();
+met.startPreset(funkGroove, tickwave::At::EndOfPreset);  // cuando acaben los 12 compases
+met.startPreset(funkGroove, tickwave::At::EndOfBar);     // ⏭: al final de este compás
+met.startPreset(encore, tickwave::At::Now);              // ⏭ otra vez: ya
+```
+
+- Hay un solo preset pendiente: otro `startPreset` lo sustituye y `stop()` lo descarta.
+- El porcentaje de tempo y el sonido no son del preset: siguen como estaban.
+- Un ajuste mientras hay un preset pendiente cambia lo que suena, no el preset que espera.
+
+## Marcas
+
+tickwave solo hace sonido. Lo que se ve lo calcula la app con las marcas y el frame que se oye.
+Una marca dice *desde este frame, suena esto*: el tempo, el ritmo, la posición, los frames tocados
+y el preset. Se escribe cuando algo de eso cambia, en el frame donde cambia:
+
+```cpp
+tickwave::Mark marcas[tickwave::Metronome::kMaxMarks];
+const std::size_t n = met.marks(marcas, tickwave::Metronome::kMaxMarks);  // de la más antigua a la más nueva
+```
+
+El anillo guarda 64 marcas; con el anillo lleno, la nueva se escribe sobre la más antigua.
 
 ## Cambiar el tono
 
@@ -145,5 +193,5 @@ El contrato del motor está en [ENGINE.md](../docs/ENGINE.md).
 
 tickwave solo hace sonido ([ADR-0021](../docs/adr/0021-sound-only-engine.md)): decide en qué frame
 suena cada clic y lo escribe ahí. Lo que se ve mientras suena (luces, contadores, tiempos, lo que
-falta de la cuenta atrás) lo calcula la app a partir de los frames que han sonado. Para eso
-tickwave escribirá marcas: desde qué frame rige cada tempo y cada ritmo. Todavía no existen.
+falta de la cuenta atrás) lo calcula la app a partir de los frames que han sonado y de las marcas
+(ver *Marcas*).

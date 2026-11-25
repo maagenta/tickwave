@@ -271,6 +271,14 @@ bool Metronome::startPreset(const Preset& preset, At when) noexcept {
     return true;
 }
 
+void Metronome::cancelPending() noexcept {
+    // Through the same handoff as startPreset, so the audio thread sees them in order: the
+    // newest of the two is what it takes, and a cancel after a startPreset wins.
+    if (isRunning()) {
+        presetBox_.publish(PendingPreset{.cancel = true});
+    }
+}
+
 std::optional<std::uint64_t> Metronome::getMuteSeed() const noexcept {
     if (!hasSeed_.load(std::memory_order_acquire)) {
         return std::nullopt;
@@ -395,8 +403,12 @@ void Metronome::takeSettings() noexcept {
 void Metronome::takePreset() noexcept {
     PendingPreset next;
     if (presetBox_.take(seenPresets_, next)) {
-        pending_ = next;  // one slot: it replaces the one waiting
-        hasPending_ = true;
+        if (next.cancel) {
+            hasPending_ = false;  // withdrawn: the one waiting, if any, never starts
+        } else {
+            pending_ = next;  // one slot: it replaces the one waiting
+            hasPending_ = true;
+        }
     }
 }
 

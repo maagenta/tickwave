@@ -229,6 +229,252 @@ void testStopDropsThePendingPreset() {
     CHECK(test::marksOf(m)[0].preset == 1);
 }
 
+// ---- Withdrawing the pending preset ----
+
+void testCancelAtATimerInBarsEndsTheRun() {
+    // [a, b] at 60 BPM, a 2-bar timer: the end is at 4000. A preset is armed for it and then
+    // withdrawn at 1500, so nothing takes over and the run ends there, as with no preset at all.
+    tickwave::Metronome m;
+    m.setSound(test::slowClickConfig());
+    Preset first = test::presetOf("[a, b]", 60);
+    first.timer = {.enabled = true, .bars = 2};
+    CHECK(m.startPreset(first, At::Now));
+    m.play();
+    CHECK(m.startPreset(test::presetOf("[b]", 120), At::EndOfPreset));
+    std::vector<float> out;
+    test::renderTo(m, out, 1500, 100);
+    m.cancelPending();
+    test::renderTo(m, out, 6000, 100);
+    CHECK(test::clickAt(out, 3000, ClickType::Beat));
+    CHECK(test::silentAt(out, 4000));  // no new preset, no click of the old one
+    CHECK(!m.isRunning());
+    const auto marks = test::marksOf(m);
+    CHECK(marks.size() == 2);
+    CHECK(marks[1].state == State::Ended);
+    CHECK(marks[1].frame == 4000);
+    CHECK(marks[1].preset == 1);
+}
+
+void testCancelAtATimerInSecondsEndsAtItsFrame() {
+    // [a, b, b, b] at 50 BPM, bars of 4800 frames, a 3-second timer. Withdrawn at 1000, before it
+    // is reached: the run ends at its exact frame, 3000, in the middle of a beat, and not at the
+    // end of the bar as it would with a preset waiting.
+    tickwave::Metronome m;
+    m.setSound(test::slowClickConfig());
+    Preset first = test::presetOf("[a, b, b, b]", 50);
+    first.timer = {.enabled = true, .unit = tickwave::TimerUnit::Time, .seconds = 3};
+    CHECK(m.startPreset(first, At::Now));
+    m.play();
+    CHECK(m.startPreset(test::presetOf("[b]", 60), At::EndOfPreset));
+    std::vector<float> out;
+    test::renderTo(m, out, 1000, 100);
+    m.cancelPending();
+    test::renderTo(m, out, 7000, 100);
+    CHECK(test::clickAt(out, 2400, ClickType::Beat));
+    CHECK(test::silentAt(out, 3600));  // the bar does not play to its end
+    CHECK(!m.isRunning());
+    const auto marks = test::marksOf(m);
+    CHECK(marks.size() == 2);
+    CHECK(marks[1].state == State::Ended);
+    CHECK(marks[1].frame == 3000);
+    CHECK(marks[1].preset == 1);
+}
+
+void testCancelAfterTheTimerInSecondsWasReachedEndsTheBar() {
+    // The same, withdrawn at 3500, after the timer was reached with a preset waiting: the bar
+    // plays to its end and the run ends there, 4800, since it is past the timer's own frame.
+    tickwave::Metronome m;
+    m.setSound(test::slowClickConfig());
+    Preset first = test::presetOf("[a, b, b, b]", 50);
+    first.timer = {.enabled = true, .unit = tickwave::TimerUnit::Time, .seconds = 3};
+    CHECK(m.startPreset(first, At::Now));
+    m.play();
+    CHECK(m.startPreset(test::presetOf("[b]", 60), At::EndOfPreset));
+    std::vector<float> out;
+    test::renderTo(m, out, 3500, 100);
+    m.cancelPending();
+    test::renderTo(m, out, 7000, 100);
+    CHECK(test::clickAt(out, 3600, ClickType::Beat));  // the bar plays to its end
+    CHECK(test::silentAt(out, 4800));
+    CHECK(!m.isRunning());
+    const auto marks = test::marksOf(m);
+    CHECK(marks.size() == 2);
+    CHECK(marks[1].state == State::Ended);
+    CHECK(marks[1].frame == 4800);
+    CHECK(marks[1].preset == 1);
+}
+
+void testCancelDropsTheWholeSlot() {
+    // Two presets asked for, the second replacing the first, then one withdrawal: nothing is left.
+    tickwave::Metronome m;
+    test::configure(m, "[a, b, b, b]", 60);
+    m.play();
+    std::vector<float> out;
+    test::renderTo(m, out, 1000, 100);
+    CHECK(m.startPreset(test::presetOf("[b]", 60), At::EndOfBar));
+    test::renderTo(m, out, 2000, 100);
+    CHECK(m.startPreset(test::presetOf("[b]", 120), At::EndOfBar));
+    m.cancelPending();
+    test::renderTo(m, out, 9000, 100);
+    CHECK(test::clickAt(out, 4000, ClickType::Accent));  // the old preset's bar 2
+    CHECK(m.isRunning());
+    const auto marks = test::marksOf(m);
+    CHECK(marks.size() == 1);
+    CHECK(marks[0].preset == 1);
+}
+
+void testCancelBeforeTheAudioThreadTookIt() {
+    // Asked for now and withdrawn with no block rendered between them: the newest of the two is
+    // what the audio thread takes, so the preset never starts.
+    tickwave::Metronome m;
+    test::configure(m, "[a]", 60);
+    m.play();
+    std::vector<float> out;
+    test::renderTo(m, out, 1500, 100);
+    CHECK(m.startPreset(test::presetOf("[b, s]", 120), At::Now));
+    m.cancelPending();
+    test::renderTo(m, out, 4000, 100);
+    CHECK(test::clickAt(out, 2000, ClickType::Accent));
+    CHECK(test::clickAt(out, 3000, ClickType::Accent));
+    CHECK(test::marksOf(m).size() == 1);
+}
+
+void testCancelWithNothingPendingChangesNothing() {
+    // The same run, with and without a withdrawal in the middle: the same sound and the same marks.
+    auto run = [](bool cancel) {
+        tickwave::Metronome m;
+        test::configure(m, "[a, [b, c], b]", 90);
+        m.play();
+        std::vector<float> out;
+        test::renderTo(m, out, 1300, 64);
+        if (cancel) {
+            m.cancelPending();
+        }
+        test::renderTo(m, out, 6000, 64);
+        return std::make_pair(out, test::marksOf(m));
+    };
+    const auto with = run(true);
+    const auto without = run(false);
+    CHECK(with.first == without.first);
+    CHECK(with.second.size() == without.second.size());
+    for (std::size_t i = 0; i < with.second.size() && i < without.second.size(); ++i) {
+        CHECK(with.second[i].frame == without.second[i].frame);
+        CHECK(with.second[i].preset == without.second[i].preset);
+    }
+}
+
+void testCancelAfterThePresetStartedLeavesIt() {
+    // A preset that has started cannot be undone: it is the one in force, and the mark says so.
+    tickwave::Metronome m;
+    test::configure(m, "[a]", 60);
+    m.play();
+    std::vector<float> out;
+    test::renderTo(m, out, 1500, 100);
+    CHECK(m.startPreset(test::presetOf("[b, s]", 120), At::Now));
+    test::renderTo(m, out, 2000, 100);
+    CHECK(test::marksOf(m).back().preset == 2);
+    m.cancelPending();
+    test::renderTo(m, out, 4000, 100);
+    CHECK(test::marksOf(m).size() == 2);
+    CHECK(test::marksOf(m).back().preset == 2);
+    CHECK(m.isRunning());
+}
+
+void testCancelWhilePausedKeepsThePresetFromStarting() {
+    tickwave::Metronome m;
+    test::configure(m, "[a, b]", 60);
+    m.play();
+    std::vector<float> out;
+    test::renderTo(m, out, 500, 100);
+    m.pause();
+    CHECK(m.startPreset(test::presetOf("[b]", 120), At::EndOfBar));
+    test::renderTo(m, out, 1500, 100);
+    m.cancelPending();
+    test::renderTo(m, out, 2500, 100);
+    m.resume();
+    test::renderTo(m, out, 7000, 100);
+    CHECK(test::marksOf(m).back().preset == 1);
+    CHECK(m.isRunning());
+}
+
+void testCancelWhileStoppedKeepsWhatPlayStarts() {
+    // Stopped, a preset is not waiting: it is loaded for the next play(), and a withdrawal leaves it.
+    tickwave::Metronome m;
+    m.setSound(test::slowClickConfig());
+    CHECK(m.startPreset(test::presetOf("[b, s]", 120), At::EndOfBar));
+    m.cancelPending();
+    CHECK(m.getTempo() == tickwave::bpm(120));
+    m.play();
+    CHECK(test::marksOf(m)[0].microBpm == tickwave::bpm(120));
+    CHECK(test::marksOf(m)[0].pattern.getBeats() == 2);
+    m.stop();
+    m.cancelPending();  // after a stop: nothing to withdraw, and nothing breaks
+    m.play();
+    CHECK(test::marksOf(m)[0].microBpm == tickwave::bpm(120));
+}
+
+void testAPresetCanBeAskedForAgainAfterACancel() {
+    // [a, b] at 60 BPM, a 2-bar timer. Armed, withdrawn, armed with another: the other starts at 4000.
+    tickwave::Metronome m;
+    m.setSound(test::slowClickConfig());
+    Preset first = test::presetOf("[a, b]", 60);
+    first.timer = {.enabled = true, .bars = 2};
+    CHECK(m.startPreset(first, At::Now));
+    m.play();
+    CHECK(m.startPreset(test::presetOf("[b]", 60), At::EndOfPreset));
+    std::vector<float> out;
+    test::renderTo(m, out, 500, 100);
+    m.cancelPending();
+    test::renderTo(m, out, 1500, 100);
+    CHECK(m.startPreset(test::presetOf("[b]", 120), At::EndOfPreset));
+    test::renderTo(m, out, 6000, 100);
+    CHECK(test::clickAt(out, 4000, ClickType::Beat));
+    CHECK(test::clickAt(out, 4500, ClickType::Beat));
+    CHECK(m.isRunning());
+    const auto marks = test::marksOf(m);
+    CHECK(marks.size() == 2);
+    CHECK(marks[1].frame == 4000);
+    CHECK(marks[1].preset == 2);
+    CHECK(marks[1].microBpm == tickwave::bpm(120));
+}
+
+void testCancelKeepsTheValuesAskedFor() {
+    // The getters keep the values of the preset withdrawn: they are what was last asked for.
+    tickwave::Metronome m;
+    test::configure(m, "[a, b]", 60);
+    m.play();
+    CHECK(m.startPreset(test::presetOf("[b]", 120), At::EndOfBar));
+    m.cancelPending();
+    CHECK(m.getTempo() == tickwave::bpm(120));
+    CHECK(m.getPattern().getBeats() == 1);
+}
+
+void testCancelWorksWithTheRunSplitIntoTwo() {
+    // What live mode does with a pause between items: with the next item armed, a pause longer
+    // than 0 seconds is asked for, so it is withdrawn; the run ends at the timer, and the app
+    // starts the next item by play().
+    tickwave::Metronome m;
+    m.setSound(test::slowClickConfig());
+    Preset slowBlues = test::presetOf("[a, b]", 60);
+    slowBlues.timer = {.enabled = true, .bars = 2};
+    const Preset funk = test::presetOf("[a, b, b]", 90);
+    CHECK(m.startPreset(slowBlues, At::Now));
+    m.play();
+    CHECK(m.startPreset(funk, At::EndOfPreset));  // the item starts, with a pause of 0
+    test::renderAll(m, 1000, 64);
+    m.cancelPending();                            // the pause is changed to 5 s
+    test::renderAll(m, 4000, 64);
+    CHECK(!m.isRunning());
+    CHECK(test::marksOf(m).back().state == State::Ended);
+    CHECK(test::marksOf(m).back().preset == 1);
+    CHECK(m.startPreset(funk, At::Now));          // the pause is over: the next item, loaded
+    m.play();
+    CHECK(m.isRunning());
+    CHECK(test::marksOf(m)[0].microBpm == tickwave::bpm(90));
+    CHECK(test::marksOf(m)[0].preset == 1);
+    CHECK(test::marksOf(m)[0].runPlayedFrames == 0);
+}
+
 // ---- Setters while a preset is pending ----
 
 void testAPatternSetWhilePendingChangesWhatSounds() {
@@ -586,6 +832,7 @@ void testRenderAllocatesNothing() {
     counting = true;
     for (int i = 0; i < 10000; ++i) {
         if (i % 100 == 10) m.startPreset(p, i % 300 == 10 ? At::Now : At::EndOfBar);
+        if (i % 100 == 60) m.cancelPending();
         if (i % 37 == 0) m.setTempo(tickwave::bpm(120 + i % 7 * 20));
         if (i % 53 == 0) m.setPattern(pattern);
         if (i % 71 == 0) m.setMute(mute);
@@ -614,6 +861,19 @@ int main() {
 
     testALaterPresetReplacesThePendingOne();
     testStopDropsThePendingPreset();
+
+    testCancelAtATimerInBarsEndsTheRun();
+    testCancelAtATimerInSecondsEndsAtItsFrame();
+    testCancelAfterTheTimerInSecondsWasReachedEndsTheBar();
+    testCancelDropsTheWholeSlot();
+    testCancelBeforeTheAudioThreadTookIt();
+    testCancelWithNothingPendingChangesNothing();
+    testCancelAfterThePresetStartedLeavesIt();
+    testCancelWhilePausedKeepsThePresetFromStarting();
+    testCancelWhileStoppedKeepsWhatPlayStarts();
+    testAPresetCanBeAskedForAgainAfterACancel();
+    testCancelKeepsTheValuesAskedFor();
+    testCancelWorksWithTheRunSplitIntoTwo();
 
     testAPatternSetWhilePendingChangesWhatSounds();
     testATempoSetWhilePendingChangesWhatSounds();

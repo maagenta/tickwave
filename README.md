@@ -101,9 +101,12 @@ met.play();
 met.startPreset(funkGroove, tickwave::At::EndOfPreset);  // cuando acaben los 12 compases
 met.startPreset(funkGroove, tickwave::At::EndOfBar);     // ⏭: al final de este compás
 met.startPreset(encore, tickwave::At::Now);              // ⏭ otra vez: ya
+met.cancelPending();                                     // retira el que espera: nada empieza
 ```
 
-- Hay un solo preset pendiente: otro `startPreset` lo sustituye y `stop()` lo descarta.
+- Hay un solo preset pendiente: otro `startPreset` lo sustituye, `cancelPending()` lo retira y
+  `stop()` lo descarta. Si no hay ninguno, `cancelPending()` no hace nada. Un preset que ya ha
+  empezado no se deshace.
 - El porcentaje de tempo y el sonido no son del preset: siguen como estaban.
 - Un ajuste mientras hay un preset pendiente cambia lo que suena, no el preset que espera.
 

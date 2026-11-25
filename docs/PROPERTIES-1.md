@@ -412,6 +412,7 @@ met.startPreset(slowBlues, tickwave::At::Now);         // parado: lo que empieza
 met.play();                                            // la cuenta atrás y después el compás 1
 met.startPreset(funkGroove, tickwave::At::EndOfPreset);  // al acabar los 12 compases
 met.startPreset(funkGroove, tickwave::At::EndOfBar);     // ⏭: al final de este compás
+met.cancelPending();                                   // retira el que espera: nada empieza
 met.stop();                                            // lo pendiente se descarta
 ```
 
@@ -423,6 +424,13 @@ Reglas:
   (§10): `preset` sube en uno y `runPlayedFrames` sigue sumando.
 - El porcentaje de tempo y el sonido no son del preset: siguen como estaban.
 - Hay un solo preset pendiente: otro `startPreset` lo sustituye y `stop()` lo descarta.
+- `cancelPending()` retira el preset que espera, sea cual sea su `At`: no empieza nada y la sesión
+  sigue como si no se hubiera pedido. Si no hay ninguno, no hace nada; tampoco hace nada parado,
+  donde `startPreset` no deja un preset esperando sino el que empezará el siguiente `play()`. Un
+  preset que ya ha empezado no se deshace: la marca con el `preset` siguiente lo dice. Es seguro
+  mientras suena. Si el temporizador estaba ya alcanzado con el preset esperando, la sesión termina
+  al final de ese compás. Lo último pedido (las lecturas y lo que empieza el siguiente `play()`) no
+  cambia: sigue siendo el del preset retirado hasta que algo pida otro.
 - Un ajuste llamado mientras hay un preset pendiente cambia lo que suena, no el preset que espera.
   Uno llamado antes del `startPreset` ya no se aplica cuando el preset ha empezado.
 - Al llegar al temporizador sin nada pendiente, la sesión termina. Con un preset pendiente, sea cual
@@ -666,6 +674,7 @@ aún lo crea `play()`.
 | Método | Qué hace | Con un valor inválido |
 |---|---|---|
 | `startPreset(const Preset&, At)` | Empieza otro preset desde su principio, sin parar, en el momento `At`: `EndOfBar`, `EndOfPreset` o `Now`. Parado, deja el preset que empieza el siguiente `play()` | Devuelve `false` y no cambia nada si el tempo, la cuenta atrás, el temporizador o Mute bars/beats del preset está fuera de rango |
+| `cancelPending()` | Retira el preset que espera, sea cual sea su `At`. Sin preset esperando, o parado, no hace nada. Un preset que ya ha empezado se queda | No tiene valores |
 
 - `tickwave::bpm(n)` da *n* BPM en micro-BPM: `bpm(120)` es `120 000 000`.
 - Si un ajuste se llama varias veces antes de aplicarse, gana el último valor.
@@ -809,12 +818,12 @@ no existen todavía.
 
 | Quién llama | Métodos |
 |---|---|
-| Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `setTimer`, `setMute`, `startPreset`, `play`, `pause`, `resume`, `stop`, `preview` (cuando exista) y las lecturas |
+| Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `setTimer`, `setMute`, `startPreset`, `cancelPending`, `play`, `pause`, `resume`, `stop`, `preview` (cuando exista) y las lecturas |
 | Hilo de carga (IO), o cualquier otro que no sea el de audio | `setSound` ([ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md)), y las funciones `load`, `decodeOgg` y `shiftPitch` |
 | Hilo de audio: el de la salida, que en Android es el callback de Oboe ([ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) | `render` |
 | Cualquier hilo | `marks` |
 
-- Todos los ajustes, `startPreset`, `pause` y `resume` son seguros mientras suena.
+- Todos los ajustes, `startPreset`, `cancelPending`, `pause` y `resume` son seguros mientras suena.
 - La semilla de Mute bars/beats se genera en `play()`, en el hilo de control: `std::random_device`
   puede tardar, y el hilo de audio no puede esperar.
 - **`setSound()` puede ejecutarse a la vez que `play()`** (ADR-0031). Prepara el sonido sin tocar

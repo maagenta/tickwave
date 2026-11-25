@@ -110,6 +110,17 @@ public:
     // of the preset is out of range, as the setters do.
     bool startPreset(const Preset& preset, At when) noexcept;
 
+    // Withdraws the preset that is waiting, so that nothing starts at its `At` and the run goes
+    // on as if startPreset had not been called: with the timer of the preset in force, and no
+    // preset to take over, the run ends there (ENGINE §9). Does nothing if no preset is waiting,
+    // and while stopped, where a preset is not waiting but loaded for the next play(). Safe while
+    // render() runs. A preset that has already started stays: the call cannot undo it, and the
+    // mark with the next `preset` number says it did. If the timer in seconds was already reached
+    // with the preset waiting, the run ends at the end of that bar. The values asked for (the
+    // getters, and what the next play() starts) are not changed: they stay those of the preset
+    // withdrawn, until something asks for others.
+    void cancelPending() noexcept;
+
     // Values as last requested, by a setter or by startPreset. What sounds may still be the
     // previous value, or the preset in force if a setter was called while one was pending.
     std::int64_t getTempo() const noexcept { return requestedMicroBpm_; }  // the tempo as set
@@ -204,6 +215,7 @@ private:
         Preset preset;
         At at = At::EndOfBar;
         std::uint64_t op = 0;
+        bool cancel = false;  // withdraws the waiting preset instead of replacing it
     };
     static constexpr std::size_t kMaxVoices = 64;
 

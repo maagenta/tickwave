@@ -3,7 +3,8 @@
 Librería C++20 para el metrónomo de la app. Sintetiza los sonidos del clic (acento, pulso,
 subdivisión y silencio) como PCM mono y los reproduce en los tiempos del tempo y del compás.
 El núcleo (`tickwave`) solo usa Signalsmith Stretch, copiado en `third_party/`, para cambiar el
-tono de un sonido sin cambiar su duración (ver *Cambiar el tono*). La pieza opcional
+tono de un sonido sin cambiar su duración (ver *Cambiar el tono*) y para acortarlo sin cortarlo
+(ver *Un solo canal*). La pieza opcional
 `tickwave_ogg` decodifica sonidos OGG con stb_vorbis, también copiado en `third_party/` (ver
 *Sonidos OGG*).
 
@@ -28,7 +29,7 @@ No hay acento automático: suena como acento lo que escribas con `a`.
 tickwave::Metronome met;                                  // 120 BPM, [a, b, b, b]
 met.setPattern(tickwave::Pattern::parse("[a, [b,c,c], b, [b,s,c]]"));
 met.setTempo(tickwave::bpm(78));                          // 1 a 900 pulsos por minuto
-met.play();                                               // crea el sonido y empieza
+met.play();                                               // toma el sonido preparado y empieza
 
 // En el hilo de audio, en cada bloque de `frames` muestras:
 met.render(bloque, frames);
@@ -44,7 +45,9 @@ met.stop();
   `setTempoPercent(90)` suenan a 123,3 BPM. Se aplica en el **siguiente clic**, y cada cambio
   de tempo se vuelve a escalar con el porcentaje activo. `getTempoAfterPercent()` da el tempo que
   suena; puede pasar del máximo de la app, pero no de 900 BPM.
-- `setSound` define el sonido y se aplica en el siguiente `play()`. Hoy recibe los parámetros de
+- `setSound` define el sonido y se aplica en el siguiente `play()`. Lo prepara en ese momento,
+  con todas sus duraciones (ver *Un solo canal*), así que `play()` no espera; un sonido no válido
+  lanza `std::invalid_argument` y deja el que había. Hoy recibe los parámetros de
   un clic sintetizado (`ClickConfig`). Con
   [ADR-0028](../docs/adr/0028-sound-reaches-tickwave-decoded.md) y
   [ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md) recibirá los sonidos ya
@@ -122,6 +125,33 @@ const std::size_t n = met.marks(marcas, tickwave::Metronome::kMaxMarks);  // de 
 ```
 
 El anillo guarda 64 marcas; con el anillo lleno, la nueva se escribe sobre la más antigua.
+
+## Un solo canal
+
+Suena un clic cada vez: un clic nuevo para el que estaba sonando
+([ADR-0037](../docs/adr/0037-one-channel-sounds-prepared-in-lengths.md)). Los sonidos de un mismo
+clic, como una celda `abc`, suenan juntos. Para que un clic no se corte de golpe, `setSound()`
+prepara cada sonido en varias duraciones, cada una la mitad de la anterior, hasta el hueco más
+corto posible (900 BPM con 16 clics por pulso: 4,2 ms). Cada clic suena con la más larga que
+termina antes del siguiente clic que suena:
+
+```
+Clave, 362 ms: versiones de 362, 181, 91, 45, 23, 11, 6 y 3 ms
+ 120 BPM, un clic cada 500 ms  →  suena entera
+ 250 BPM, un clic cada 240 ms  →  la de 181 ms
+ 900 BPM, un clic cada 67 ms   →  la de 45 ms
+```
+
+- Cada versión deja los primeros 12 ms, el golpe, como se grabaron, y comprime el resto en el
+  tiempo con Signalsmith Stretch, sin cambiar el tono (`fitLength`, en
+  `tickwave/FitLength.hpp`). Por debajo de 32 ms no hay sitio para Signalsmith y se corta.
+  Siempre termina con un fundido.
+- Un silencio (`s`) no acorta el clic de antes: cuenta el siguiente clic que suena. Un clic que
+  calla *Mute bars/beats* sí cuenta, porque cuando empieza el de antes todavía no se sabe.
+- Si el siguiente clic llega antes de lo previsto (un tempo o un ritmo cambiado después de
+  empezar el clic, un preset con `At::Now`), el que sonaba se apaga en 1,5 ms.
+- Las versiones están en memoria (RAM), nunca en disco: entre todas, como mucho el doble del
+  sonido entero. `render()` solo elige una y la copia; no reserva memoria.
 
 ## Cambiar el tono
 

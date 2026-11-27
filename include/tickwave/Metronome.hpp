@@ -10,12 +10,15 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 
 namespace tickwave {
 
-// Plays a Pattern at a tempo. It creates the ClickLibrary it uses in play().
+// Plays a Pattern at a tempo, on one channel: a click starts as the one before it ends (ADR-0037).
+// setSound() prepares the ClickLibrary, each sound in several lengths, and play() takes the one
+// last prepared; each click plays the longest length that ends before the next click.
 //
 // A run goes from play() to stop(), or to the end of its timer. Inside it, startPreset() starts
 // another preset without a stop (ADR-0020). What sounds from which frame is told by the marks.
@@ -79,7 +82,10 @@ public:
     // Rhythm of one bar. Copies the pattern; the audio thread does not allocate.
     void setPattern(const Pattern& pattern) noexcept;
 
-    // Throws std::invalid_argument if the sound is not valid.
+    // Prepares the sound, each of its three in every length (ADR-0037), for the next play(): it
+    // allocates and can take a few milliseconds, so the app calls it when the sound changes, not
+    // at Play. Until it is called, the default sound is ready. Control thread.
+    // Throws std::invalid_argument if the sound is not valid; the one prepared before stays.
     void setSound(const ClickConfig& sound);
 
     // Clicks played before bar 1, off by default. In bars, the first beat of each bar is
@@ -136,8 +142,8 @@ public:
     // stop(), so a run can be repeated. Empty before the first play(); 0 is a valid seed.
     std::optional<std::uint64_t> getMuteSeed() const noexcept;
 
-    // Creates a ClickLibrary from the current sound and plays from the first beat, or
-    // from the count-in if it is on. Always from the beginning, also when paused.
+    // Takes the sound setSound() prepared and plays from the first beat, or from the count-in
+    // if it is on. Always from the beginning, also when paused.
     void play();
 
     // Keeps the position: nothing new sounds, and the clicks that were sounding finish.
@@ -172,10 +178,15 @@ public:
                                        std::int64_t sampleRate) noexcept;
 
 private:
+    // A click sounding: its sounds, each in the version chosen for it. Up to the cut, where the
+    // next click starts, it plays as it is; from there it fades out (ADR-0037).
     struct Voice {
-        ClickType type;
-        std::int64_t frame;
+        std::int64_t frame = 0;
+        std::int64_t cut = 0;     // frames after `frame`; kNoCut until a click cuts it
+        std::uint8_t bits = 0;    // Pattern::kAccentBit | kBeatBit | kSubdivisionBit
+        std::uint8_t version[3] = {};  // per ClickType: accent, beat, subdivision
     };
+    static constexpr std::int64_t kNoCut = std::numeric_limits<std::int64_t>::max();
     struct Click {
         std::int64_t tick;
         std::uint8_t bits;  // Pattern::kAccentBit | kBeatBit | kSubdivisionBit, 0 = silence
@@ -217,7 +228,8 @@ private:
         std::uint64_t op = 0;
         bool cancel = false;  // withdraws the waiting preset instead of replacing it
     };
-    static constexpr std::size_t kMaxVoices = 64;
+    // One channel: the click sounding, and those still fading out where a click cut them.
+    static constexpr std::size_t kMaxVoices = 4;
 
     std::int64_t afterPercent(std::int64_t tempo, int percent) const noexcept;
     void publishSettings() noexcept;
@@ -242,7 +254,10 @@ private:
     std::int64_t playedAt(std::int64_t frame) const noexcept;
     void writeMark(std::int64_t frame, State state, std::int64_t tick) noexcept;
     void writeMarkAt(std::int64_t frame, State state) noexcept;
-    void addVoice(ClickType type, std::int64_t frame) noexcept;
+    std::int64_t gapAfter(const Plan& p) const noexcept;
+    void addClick(std::uint8_t bits, std::int64_t frame, std::int64_t gap) noexcept;
+    std::int64_t voiceEnd(const Voice& v) const noexcept;
+    void mixVoice(const Voice& v, float* dst, std::size_t frames) const noexcept;
     void mixVoices(float* dst, std::size_t frames) noexcept;
 
     // Control thread: what was requested, by a setter or by startPreset.
@@ -250,6 +265,7 @@ private:
     int tempoPercent_ = 100;
     Pattern requestedPattern_;
     ClickConfig sound_;
+    std::shared_ptr<const ClickLibrary> prepared_ = std::make_shared<const ClickLibrary>(sound_);
     CountIn countIn_;
     Timer timer_;
     MuteSpec mute_;
@@ -269,7 +285,9 @@ private:
     detail::Ring<Mark, kMaxMarks> marks_;
 
     // Audio thread.
-    std::unique_ptr<ClickLibrary> clicks_;
+    std::shared_ptr<const ClickLibrary> clicks_;  // set by play() only
+    float* block_ = nullptr;             // the block render() is writing, while it does
+    std::size_t blockFrames_ = 0;
     std::int64_t sampleRate_ = 48000;
     bool running_ = false;
     bool wasPaused_ = false;             // the last block was paused

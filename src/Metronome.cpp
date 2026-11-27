@@ -7,6 +7,11 @@
 
 namespace tickwave {
 
+// The shortest version of a sound is as long as the shortest gap between two clicks (ADR-0037).
+static_assert(ClickLibrary::kMaxClicksPerSecond * 60 ==
+                  Metronome::kMaxTempo / bpm(1) * Pattern::kMaxSubdivisions,
+              "kMaxClicksPerSecond must follow kMaxTempo and kMaxSubdivisions");
+
 namespace {
 
 // Positions are kept in ticks. 720 720 ticks per beat (ADR-0003, DOMAIN.md §4)
@@ -211,7 +216,9 @@ void Metronome::setPattern(const Pattern& pattern) noexcept {
 }
 
 void Metronome::setSound(const ClickConfig& sound) {
-    ClickLibrary check(sound);  // throws if the sound is invalid
+    // Every length of every sound, here and not at play() (ADR-0037). Throws before anything
+    // changes if the sound is invalid. A run that is playing keeps the one it took.
+    prepared_ = std::make_shared<const ClickLibrary>(sound);
     sound_ = sound;
 }
 
@@ -293,9 +300,10 @@ void Metronome::adoptSeed(std::uint64_t seed) noexcept {
 }
 
 void Metronome::play() {
-    // The only allocation: done here, on the control thread, never in render().
-    clicks_ = std::make_unique<ClickLibrary>(sound_);
-    sampleRate_ = sound_.sampleRate;
+    // The sound setSound() prepared; the one the last run played is let go here, on the
+    // control thread, never in render().
+    clicks_ = prepared_;
+    sampleRate_ = clicks_->getSampleRate();
     adoptSeed(mute_.seed ? *mute_.seed : drawSeed());
 
     // What was requested before play() is what it plays: nothing waiting is applied twice, and
@@ -513,6 +521,8 @@ void Metronome::render(float* dst, std::size_t frames) noexcept {
         return;
     }
     const auto n = static_cast<std::int64_t>(frames);
+    block_ = dst;  // for the clicks that a new click cuts inside this block (addClick)
+    blockFrames_ = frames;
 
     if (ended_.load(std::memory_order_relaxed)) {
         // The timer ended the run: the clicks that were sounding finish, and nothing new sounds.
@@ -693,9 +703,9 @@ void Metronome::commit(const Plan& p) noexcept {
 
     // One click can play several sounds at the same moment. Their sum is
     // not limited: a loud combination can go past full scale.
-    if ((p.bits & Pattern::kAccentBit) != 0) addVoice(ClickType::Accent, p.frame);
-    if ((p.bits & Pattern::kBeatBit) != 0) addVoice(ClickType::Beat, p.frame);
-    if ((p.bits & Pattern::kSubdivisionBit) != 0) addVoice(ClickType::Subdivision, p.frame);
+    if (p.bits != 0) {
+        addClick(p.bits, p.frame, gapAfter(p));
+    }
 }
 
 bool Metronome::decideMute(const Plan& p) noexcept {
@@ -816,13 +826,83 @@ void Metronome::writeMarkAt(std::int64_t frame, State state) noexcept {
     writeMark(frame, state, tickAt(frame));
 }
 
-void Metronome::addVoice(ClickType type, std::int64_t frame) noexcept {
+namespace {
+
+constexpr ClickType kTypes[3] = {ClickType::Accent, ClickType::Beat, ClickType::Subdivision};
+constexpr std::uint8_t kBits[3] = {Pattern::kAccentBit, Pattern::kBeatBit,
+                                   Pattern::kSubdivisionBit};
+
+}  // namespace
+
+std::int64_t Metronome::gapAfter(const Plan& p) const noexcept {
+    // Frames from the click `p`, just committed, to the next click that has a sound, as things
+    // stand: the tempo and the pattern held for the next click count. What is not known yet is
+    // left out: a Mute that silences that click makes this one shorter than it could be, and a
+    // change made later can bring the next click sooner, which then cuts this one (ADR-0037).
+    const Plan next = plan();
+    const Pattern& pattern = next.newPattern ? heldPattern_ : pattern_;
+    Click click{next.tick, next.bits};
+    constexpr int kLook = Pattern::kMaxBeats * Pattern::kMaxSubdivisions;  // a whole bar
+    for (int i = 0; click.bits == 0 && i < kLook; ++i) {
+        click = nextClickAfter(click.tick, pattern, next.origin);
+    }
+    if (click.bits == 0) {
+        return kNoCut;  // a bar with nothing to play: the whole sound
+    }
+    return next.anchorFrame +
+           ticksToFrames(click.tick - next.anchorTick, next.microBpm, sampleRate_) - p.frame;
+}
+
+std::int64_t Metronome::voiceEnd(const Voice& v) const noexcept {
+    std::size_t longest = 0;
+    for (int k = 0; k < 3; ++k) {
+        if ((v.bits & kBits[k]) != 0) {
+            longest = std::max(longest, clicks_->getPlayedLength(kTypes[k], v.version[k], v.cut));
+        }
+    }
+    return v.frame + static_cast<std::int64_t>(longest);
+}
+
+void Metronome::mixVoice(const Voice& v, float* dst, std::size_t frames) const noexcept {
+    for (int k = 0; k < 3; ++k) {
+        if ((v.bits & kBits[k]) != 0) {
+            clicks_->mixClick(dst, frames, static_cast<std::ptrdiff_t>(v.frame - blockStart_),
+                              kTypes[k], v.version[k], v.cut, 1.0f);
+        }
+    }
+}
+
+void Metronome::addClick(std::uint8_t bits, std::int64_t frame, std::int64_t gap) noexcept {
+    // One channel (ADR-0037): whatever is still sounding stops here, with a short fade. A click
+    // whose end is now known and falls inside this block is mixed now and its slot freed, so a
+    // few slots are enough at any block size.
+    const std::int64_t blockEnd = blockStart_ + static_cast<std::int64_t>(blockFrames_);
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < voiceCount_; ++i) {
+        Voice v = voices_[i];
+        v.cut = std::min(v.cut, frame - v.frame);
+        if (block_ != nullptr && voiceEnd(v) <= blockEnd) {
+            mixVoice(v, block_, blockFrames_);
+        } else {
+            voices_[kept++] = v;
+        }
+    }
+    voiceCount_ = kept;
     if (voiceCount_ == kMaxVoices) {
-        // Out of slots: drop the oldest click rather than allocate.
+        // Out of slots: drop the oldest rather than allocate. Only clicks closer together than
+        // the fade get here.
         std::copy(voices_ + 1, voices_ + kMaxVoices, voices_);
         --voiceCount_;
     }
-    voices_[voiceCount_++] = Voice{type, frame};
+
+    // Each sound in the longest version that ends before the next click.
+    Voice v{.frame = frame, .cut = kNoCut, .bits = bits};
+    for (int k = 0; k < 3; ++k) {
+        if ((bits & kBits[k]) != 0) {
+            v.version[k] = static_cast<std::uint8_t>(clicks_->versionFor(kTypes[k], gap));
+        }
+    }
+    voices_[voiceCount_++] = v;
 }
 
 void Metronome::mixVoices(float* dst, std::size_t frames) noexcept {
@@ -832,9 +912,8 @@ void Metronome::mixVoices(float* dst, std::size_t frames) noexcept {
     std::size_t kept = 0;
     for (std::size_t i = 0; i < voiceCount_; ++i) {
         const Voice v = voices_[i];
-        clicks_->mixClick(dst, frames, static_cast<std::ptrdiff_t>(v.frame - blockStart_),
-                          v.type, 1.0f);
-        if (v.frame + static_cast<std::int64_t>(clicks_->getLength(v.type)) > blockEnd) {
+        mixVoice(v, dst, frames);
+        if (voiceEnd(v) > blockEnd) {
             voices_[kept++] = v;
         }
     }

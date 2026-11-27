@@ -1,6 +1,7 @@
 # Signalsmith Stretch
 
-Cambia el tono de un sonido sin cambiar su duración. Lo usa `src/PitchShift.cpp` (`shiftPitch`).
+Cambia el tono de un sonido sin cambiar su duración, en `src/PitchShift.cpp` (`shiftPitch`), y
+lo acorta sin cambiar su tono, en `src/FitLength.cpp` (`fitLength`, ADR-0037).
 Solo se copiaron los tres archivos que hacen falta; el resto de las dos librerías (tests, web,
 herramienta de línea de comandos, variantes para otras FFT) no.
 
@@ -22,7 +23,8 @@ herramienta de línea de comandos, variantes para otras FFT) no.
   la incluye así.
 - Son solo cabeceras. Se incluyen como `SYSTEM`, para que los avisos estrictos de tickwave no se
   apliquen a código que no es nuestro.
-- Solo `src/PitchShift.cpp` los incluye. El resto de tickwave usa `tickwave/PitchShift.hpp`.
+- Solo `src/PitchShift.cpp` y `src/FitLength.cpp` los incluyen. El resto de tickwave usa
+  `tickwave/PitchShift.hpp` y `tickwave/FitLength.hpp`.
 
 ## Actualizarlos
 

@@ -5,10 +5,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(tickwave STATIC src/ClickLibrary.cpp src/Metronome.cpp src/Pattern.cpp src/PitchShift.cpp)
+add_library(tickwave STATIC src/ClickLibrary.cpp src/FitLength.cpp src/Metronome.cpp src/Pattern.cpp
+    src/PitchShift.cpp)
 target_include_directories(tickwave PUBLIC include)
 # Signalsmith Stretch: header-only, copied as is (third_party/signalsmith/README.md). SYSTEM, so
-# tickwave's strict warnings do not apply to code that is not ours. Only PitchShift.cpp uses it.
+# tickwave's strict warnings do not apply to code that is not ours. PitchShift.cpp and FitLength.cpp
+# use it.
 target_include_directories(tickwave SYSTEM PRIVATE third_party/signalsmith)
 target_compile_options(tickwave PRIVATE -Wall -Wextra -Wpedantic)
 
@@ -58,6 +60,12 @@ add_executable(tickwave_preset_tests tests/PresetTest.cpp)
 target_link_libraries(tickwave_preset_tests PRIVATE tickwave)
 target_compile_options(tickwave_preset_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME preset COMMAND tickwave_preset_tests)
+
+# One channel and each sound in several lengths (ADR-0037).
+add_executable(tickwave_one_channel_tests tests/OneChannelTest.cpp)
+target_link_libraries(tickwave_one_channel_tests PRIVATE tickwave)
+target_compile_options(tickwave_one_channel_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME one_channel COMMAND tickwave_one_channel_tests)
 
 add_executable(tickwave_ogg_tests tests/OggDecoderTest.cpp)
 target_link_libraries(tickwave_ogg_tests PRIVATE tickwave_ogg)

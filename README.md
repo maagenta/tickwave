@@ -150,8 +150,19 @@ Clave, 362 ms: versiones de 362, 181, 91, 45, 23, 11, 6 y 3 ms
   calla *Mute bars/beats* sí cuenta, porque cuando empieza el de antes todavía no se sabe.
 - Si el siguiente clic llega antes de lo previsto (un tempo o un ritmo cambiado después de
   empezar el clic, un preset con `At::Now`), el que sonaba se apaga en 1,5 ms.
-- Las versiones están en memoria (RAM), nunca en disco: entre todas, como mucho el doble del
-  sonido entero. `render()` solo elige una y la copia; no reserva memoria.
+- Las versiones están en memoria (RAM): entre todas, como mucho el doble del sonido entero.
+  `render()` solo elige una y la copia; no reserva memoria.
+- tickwave no escribe en disco, pero la app puede guardar el sonido preparado entre un arranque
+  y el siguiente ([ADR-0038](../docs/adr/0038-prepared-sound-kept-between-launches.md)): `savePrepared()` se lo da como bytes, y al arrancar
+  `setSound(set, guardado)` los usa si salieron de ese mismo sonido, o lo prepara de nuevo. **No
+  existe todavía.**
+
+  ```cpp
+  std::vector<std::uint8_t> guardado = leerArchivo(cache / "prepared.bin");  // vacío si no hay
+  if (!met.setSound(set, guardado)) {                     // no valían: lo ha preparado de nuevo
+      escribirArchivo(cache / "prepared.bin", met.savePrepared());
+  }
+  ```
 
 ## Cambiar el tono
 

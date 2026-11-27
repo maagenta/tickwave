@@ -302,6 +302,7 @@ Reglas:
 ### 5.2 Cómo llega el sonido ([ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md), [ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md), [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md))
 
 tickwave no guarda nada entre un arranque de la app y el siguiente: ni archivos ni preferencias.
+Lo que guarda la app es el sonido ya preparado, en bytes que le da tickwave ([ADR-0038](../../docs/adr/0038-prepared-sound-kept-between-launches.md)).
 La app lee cada sonido con `load()` en el hilo de carga y le pasa a tickwave los tres en un
 `SoundSet` (§13.3), cada uno con su tono, su ganancia y su corte, y la frecuencia de la salida. Se
 escribe en una sola llamada; lo que no se pone queda como se grabó (`hz = kC4Hz`), entero
@@ -341,6 +342,16 @@ Reglas:
   `play()` pone en uso el último sonido que esté preparado del todo, así que el primer clic no se
   retrasa. Un sonido que todavía se está preparando suena en el `play()` siguiente (ADR-0018,
   ADR-0031).
+- **La app guarda lo preparado entre arranques** ([ADR-0038](../../docs/adr/0038-prepared-sound-kept-between-launches.md)). `savePrepared()` da el
+  sonido preparado, sus tres tipos con todas sus duraciones, en bytes; la app los guarda en su
+  caché (`cacheDir/tickwave/prepared.bin` en Android, OPFS en la web), un solo archivo que cambia
+  cuando cambia el sonido. Al arrancar llama a `setSound(set, bytes)`: si los bytes salieron de
+  ese mismo `set` y están enteros, los usa sin preparar nada. Lo comprueba con la *huella*, un hash
+  de 64 bits (FNV-1a) de todo lo que lee la preparación (las muestras, su frecuencia, el tono, el
+  corte, la frecuencia de la salida) y de `kPrepareVersion`, que tickwave sube cuando el mismo
+  sonido saldría distinto; y con un CRC-32 de los bytes. Si algo no coincide, prepara como
+  `setSound(set)` y devuelve `false`, y la app guarda los nuevos. Unos bytes malos nunca lanzan.
+  **No existe todavía.**
 - **`render()` nunca toca un `shared_ptr`.** Lee solo los arrays de floats ya preparados. Los
   `shared_ptr` se copian y se sueltan fuera del hilo de audio, y el sonido viejo se libera en
   `play()` o en `preview()` después del cambio: el bucle de render no libera nada (R2, §16).
@@ -677,6 +688,8 @@ aún lo crea `play()`.
 | `setTempoPercent(int)` | `tempoPercent` (§3) | Devuelve `false` y no cambia nada |
 | `setPattern(Pattern)` | `pattern` (§4). Copia el ritmo | No lo hay: el ritmo ya lo validó `Pattern::parse` (§13.2) |
 | `setSound(SoundSet)` | El sonido (§5, §5.2). Lo prepara ya (tono, frecuencia, corte y todas sus duraciones, ADR-0037) y suena en el siguiente `play()`. Se puede llamar desde el hilo de carga, también a la vez que `play()` (§13.4). **Hoy recibe un `ClickConfig`** y lo prepara en el hilo de control | Lanza `std::invalid_argument` y no cambia nada (§13.3) |
+| `setSound(SoundSet, span<const uint8_t> guardado)` | Como `setSound(SoundSet)`, pero usa `guardado`, los bytes de un `savePrepared()` anterior, si salieron de ese mismo sonido y están enteros, sin preparar nada, y devuelve `true`. Si no, prepara y devuelve `false` (§5.2, [ADR-0038](../../docs/adr/0038-prepared-sound-kept-between-launches.md)). **No existe todavía** | Lanza `std::invalid_argument` si el sonido no es válido, como `setSound()`. Unos bytes malos no lanzan: devuelve `false` |
+| `savePrepared()` | `std::vector<uint8_t>`: el último sonido que preparó `setSound()`, con todas sus duraciones, para que la app lo guarde (§5.2, [ADR-0038](../../docs/adr/0038-prepared-sound-kept-between-launches.md)). **No existe todavía** | No tiene valores |
 | `setCountIn(CountInUnit, int)` | `countIn` (§7): la unidad (`CountInUnit::Bars` o `Beats`) y la longitud. La enciende | Devuelve `false` y no cambia nada |
 | `setCountIn(bool)` | `countIn.enabled` (§7). La apaga o la enciende sin cambiar la unidad ni la longitud | — |
 | `setTempoAt(int64 tempo, int64 beat)` | `scheduledTempo` (§9.1). **No existe todavía** | Devuelve `false` y no cambia nada si el tempo está fuera de rango o el pulso ya pasó |
@@ -842,7 +855,7 @@ no existen todavía.
 | Quién llama | Métodos |
 |---|---|
 | Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `setTimer`, `setMute`, `startPreset`, `cancelPending`, `play`, `pause`, `resume`, `stop`, `preview` (cuando exista) y las lecturas |
-| Hilo de carga (IO), o cualquier otro que no sea el de audio | `setSound` ([ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md)), y las funciones `load`, `decodeOgg` y `shiftPitch` |
+| Hilo de carga (IO), o cualquier otro que no sea el de audio | `setSound` ([ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md)) y `savePrepared` ([ADR-0038](../../docs/adr/0038-prepared-sound-kept-between-launches.md)), y las funciones `load`, `decodeOgg` y `shiftPitch` |
 | Hilo de audio: el de la salida, que en Android es el callback de Oboe ([ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) | `render` |
 | Cualquier hilo | `marks` |
 

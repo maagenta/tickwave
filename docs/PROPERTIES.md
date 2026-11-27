@@ -27,7 +27,7 @@ de la app, aparte, y no está en esta lista. La regla para decidir dónde va alg
 Fuentes leídas, todas en `../../docs/`:
 
 - [ENGINE.md](../../docs/ENGINE.md): contrato del motor (§3 marcas, §4 aritmética, §5 render, §6 salida, §7 render visual, §8 cambios, §9 cuenta atrás, temporizador y tempo trainer, §10 ciclo de vida).
-- [REQUIREMENTS.md](../../docs/REQUIREMENTS.md), [DOMAIN.md](../../docs/DOMAIN.md), [DATA-FORMAT.md](../../docs/DATA-FORMAT.md), [PREFERENCES.md](../../docs/PREFERENCES.md), [TESTING.md](../../docs/TESTING.md).
+- [REQUIREMENTS.md](../../docs/REQUIREMENTS.md), [DOMAIN.md](../../docs/DOMAIN.md), [DATA-FORMAT.md](../../docs/DATA-FORMAT.md), [METRONOMY-FILE.md](../../docs/METRONOMY-FILE.md), [PREFERENCES.md](../../docs/PREFERENCES.md), [TESTING.md](../../docs/TESTING.md).
 - [UI-SPEC.md](../../docs/UI/UI-SPEC.md) §3 (máquina de estados del transporte) y §4.2 (hojas del temporizador, tempo trainer y mezclador).
 - Las ADR del motor: [0002](../../docs/adr/0002-sample-domain-scheduling.md), [0003](../../docs/adr/0003-integer-tick-grid.md), [0004](../../docs/adr/0004-unified-bar-schedule.md), [0006](../../docs/adr/0006-immutable-config-snapshots.md), [0008](../../docs/adr/0008-foreground-service-playback.md), [0020](../../docs/adr/0020-live-mode-switches-presets-in-one-run.md), [0021](../../docs/adr/0021-sound-only-engine.md), [0022](../../docs/adr/0022-speed-trainer-split-app-engine.md), [0023](../../docs/adr/0023-previews-only-while-stopped.md), [0025](../../docs/adr/0025-mute-one-seed-a-die-per-number.md), [0026](../../docs/adr/0026-sound-sets-ogg-vorbis.md), [0027](../../docs/adr/0027-custom-sound-recorded-sounds-and-my-sounds.md), [0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md).
 
@@ -89,13 +89,13 @@ Son fijas. El motor depende de ellas, y cambiarlas cambia el formato.
 | `Pattern::kMaxBeats` | Pulsos por compás | 1–16 | ME-1, DOMAIN §3 | Sí | Sí |
 | `Pattern::kMaxSubdivisions` | Clics por pulso | 1–16 | ME-2, DOMAIN §3 | Sí | Sí |
 | Ticks de un compás | Duración de un compás en ticks, implícita en el cálculo de clics | `kTicksPerBeat × pulsos`, máx. 11 531 520 | DOMAIN §4 | Sí | Sí (implícito) |
-| `Metronome::kMinTempo` / `kMaxTempo` | Rango de tempo, en micro-BPM | 1 – 900 BPM | DOMAIN §3 (`Tempo.MIN`, `ABSOLUTE_MAX`), DATA-FORMAT §4.5 | Sí | Sí |
+| `Metronome::kMinTempo` / `kMaxTempo` | Rango de tempo, en micro-BPM | 1 – 900 BPM | DOMAIN §3 (`Tempo.MIN`, `ABSOLUTE_MAX`), METRONOMY-FILE §6 | Sí | Sí |
 | `Metronome::kMinTempoPercent` / `kMaxTempoPercent` | Rango del porcentaje de tempo | 10 – 200 % | TP-9 | Sí | Sí |
 | `Metronome::kMinCountIn` / `kMaxCountIn` | Longitud de la cuenta atrás, en compases o en pulsos | 1 – 99 | TM-5 | Sí | Sí |
 | `Metronome::kMinTimerBars` / `kMaxTimerBars` / `kMaxTimerSeconds` | Límites del temporizador | 1 – 9999 compases; 0 – 5999 s (99:59) | TM-1, TM-2, DOMAIN §6 | Sí | Sí |
 | `Metronome::kMinMuteBars` / `kMaxMuteBars`, `kMinMutePercent` / `kMaxMutePercent` / `kMutePercentStep` | Límites de Mute bars/beats | N y M: 1 – 99; porcentaje: 5 – 95, de 5 en 5 | ST-7 a ST-9, ADR-0025 | Sí | Sí |
 | `Metronome::kMaxMarks` | Marcas que guarda el anillo; una nueva se escribe sobre la más antigua (§10) | 64 | ENGINE §3, ADR-0021 | Sí | Sí |
-| `Pattern::kAccentBit` / `kBeatBit` / `kSubdivisionBit` | Bits de sonido de un clic: acento, pulso, subdivisión; sin repetir | 0 – 3 sonidos | DOMAIN §3, DATA-FORMAT §4.5 | Sí | Sí |
+| `Pattern::kAccentBit` / `kBeatBit` / `kSubdivisionBit` | Bits de sonido de un clic: acento, pulso, subdivisión; sin repetir | 0 – 3 sonidos | DOMAIN §3, METRONOMY-FILE §6 | Sí | Sí |
 | `MAX_VOICES` | Voces simultáneas de la mezcla; en tickwave, `Metronome::kMaxVoices` | **16** | ENGINE §5 (`MAX_VOICES = 16`) | Sí | Parcial: usa 64 (ver C4) |
 
 ### Precisión
@@ -141,7 +141,7 @@ render (ENGINE §7).
 
 | Propiedad | Descripción | Tipo y unidad | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
-| `tempo` | Tempo base de la sesión | Long, micro-BPM | 120 BPM (`120 000 000`) | 1 – 900 BPM (`1 000 000 … 900 000 000`) | TP-1, DOMAIN §3, DATA-FORMAT §4.5 | Clic | Sí | Sí (`setTempo`) |
+| `tempo` | Tempo base de la sesión | Long, micro-BPM | 120 BPM (`120 000 000`) | 1 – 900 BPM (`1 000 000 … 900 000 000`) | TP-1, DOMAIN §3, METRONOMY-FILE §6 | Clic | Sí | Sí (`setTempo`) |
 | `tempoPercent` | Porcentaje del tempo que suena | Int, % | 100 | 10 – 200 (el 100 fijo) | TP-9, DOMAIN §6 | Clic | Sí | Sí (`setTempoPercent`) |
 | `tempoAfterPercent` | Tempo que suena: el tempo base escalado por el porcentaje | Long, micro-BPM | `tempo × tempoPercent / 100` | Acotado a 1 – 900 BPM, lo que el motor puede tocar. Puede pasar de `maxBpm`. Se recalcula con cada cambio de tempo (también los del speed trainer) o de porcentaje | DOMAIN §6, TP-9 | Clic | Sí | Sí (`getTempoAfterPercent()`) |
 
@@ -162,7 +162,7 @@ para el tempo: ver C17.
 | `soundsOfClick` | Sonidos que suenan en un clic (acento, pulso, subdivisión) | Bits: acento, pulso, subdivisión (0 = silencio) | Según `pattern` | 0 – 3 sonidos a la vez | DOMAIN §3 y §5.2, MO-3 | Clic | Sí | Sí (`Pattern::getSounds`) |
 | `polyrhythmSpec` | Especificación A/B/C de una polirritmia; la app la convierte en `pattern` | A = pulsos por compás (1–16); B = clics por compás (1–16); C = opcional, nulo = dos voces | — | Clics por pulso = mcm(A, B, C) ÷ A, que tiene que ser ≤ 16 (DOMAIN §5.3) | MO-4, UI-SPEC §4.2 | Lo escribe la app; el motor recibe el `pattern` | No: es de la app (el motor solo recibe el `pattern`) | — |
 
-Regla: en `ADVANCED` y `STANDARD` el motor compila lo mismo (ADR-0004). Una pauta
+Regla: en `Advanced` y `Standard` el motor compila lo mismo (ADR-0004). Una pauta
 estándar y su rejilla equivalente tienen que sonar igual.
 
 ### 4.1 Notación del `Pattern`
@@ -189,7 +189,7 @@ Un ritmo es una lista entre corchetes con **entre 1 y 16 pulsos**. Cada elemento
 |---|---|---|
 | Pulsos por compás | `1` a `16` | REQUIREMENTS ME-1 |
 | Clics por pulso (sublista) | `1` a `16` | REQUIREMENTS ME-2 |
-| Letras de un grupo | `1` a `3` de `a`, `b` y `c`, sin repetir. Un clic sin sonido se escribe `s` | DOMAIN §3 (celda); DATA-FORMAT §4.5 (0–3, sin repetidos) |
+| Letras de un grupo | `1` a `3` de `a`, `b` y `c`, sin repetir. Un clic sin sonido se escribe `s` | DOMAIN §3 (celda); METRONOMY-FILE §6 (0–3, sin repetidos) |
 | `s` mezclado con otras letras | No se admite | Un silencio no puede sonar a la vez que otra cosa |
 | Sublistas dentro de sublistas | No se admiten | DOMAIN §4: una subdivisión por pulso |
 | Mayúsculas | Se admiten: `A` es `a` | — |
@@ -357,14 +357,14 @@ Reglas:
 | Propiedad | Descripción | Tipo | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
 | `state` | Estado del motor | Enum `Playing` / `Paused` / `Ended`, en cada marca (§10) | Parado hasta `play()` | Lo cambian `play`, `pause`, `resume`, `stop` y el fin del temporizador | TM-6, ENGINE §3, §10, ADR-0021 | Inmediato | Sí | Sí: en cada marca, y `isRunning()` e `isPaused()` |
-| `countIn` | Cuenta atrás antes del compás 1: si suena, en compases o en pulsos, y cuántos | `{ enabled, tipo: BARS \| BEATS, n }` | Apagado, `BARS`, 1 | `n`: 1 – 99 | TM-5, ENGINE §9, UI-SPEC §4.2, DOMAIN §6 | Inicio | Sí | Sí (`setCountIn`) |
+| `countIn` | Cuenta atrás antes del compás 1: si suena, en compases o en pulsos, y cuántos | `CountIn { enabled, unit: Bars \| Beats, n }` | Apagado, `Bars`, 1 | `n`: 1 – 99 | TM-5, ENGINE §9, UI-SPEC §4.2, DOMAIN §6 | Inicio | Sí | Sí (`setCountIn`) |
 
 Reglas (ENGINE §9, §10):
 
 - La cuenta atrás no es un estado del motor: son los pulsos antes del compás 1. Mientras suena, la
   posición está por debajo de cero, el temporizador no corre y los frames tocados no cuentan.
 - Apagar `countIn` conserva su unidad y su longitud: el motor solo lo tiene en cuenta si `enabled` es verdadero.
-- Sonido de `countIn`: con `BARS`, acento en el primer pulso de cada compás y pulso en el resto; con `BEATS`, pulso en todos (ENGINE §9). No sigue el `pattern`: ni sus silencios ni sus subdivisiones.
+- Sonido de `countIn`: con `Bars`, acento en el primer pulso de cada compás y pulso en el resto; con `Beats`, pulso en todos (ENGINE §9). No sigue el `pattern`: ni sus silencios ni sus subdivisiones.
 - Un compás de la cuenta atrás dura lo que el `pattern` en `play()`. Un `pattern` nuevo durante la
   cuenta atrás no la cambia, y empieza a sonar en el compás 1.
 - En pausa no avanzan la posición, el temporizador ni los frames tocados. Los clics que sonaban
@@ -503,15 +503,16 @@ Reglas del motor:
 ### 9.2 Speed trainer: la parte de la app
 
 La app guarda y usa estos valores; el motor no los recibe. Sus preferencias son de PREFERENCES y
-DATA-FORMAT §3.
+DATA-FORMAT §3. En el archivo `.metronomy` van en `speedTrainer`, con estos nombres
+([METRONOMY-FILE §3](../../docs/METRONOMY-FILE.md#3-fields)).
 
 | Valor (app) | Qué es | Defecto | Rango | Requisitos |
 |---|---|---|---|---|
-| `speedTrainerEnabled` | Interruptor del speed trainer | `false` | — | ST-5 |
+| `enabled` | Interruptor del speed trainer | `false` | — | ST-5 |
 | `stepBpm` | Tamaño de cada paso | 5 BPM | `[1, maxBpm]` | ST-1, ST-3 |
 | `maximumTempoOn`, `maximumBpm` | Tope propio del trainer. Apagado, el tope es la preferencia Max BPM y `maximumBpm` conserva su valor | `false`; 135 BPM | `[1, maxBpm]` | ST-3 |
-| `trigger` | Cada N compases o cada N segundos. Cada unidad guarda su número: al cambiar de unidad vuelve el suyo | Cada 4 compases; 30 s en segundos | Compases: 1 – 99; segundos: 1 – 600 (10 min). Los segundos deben funcionar con compases de menos de 1 s | ST-1, ST-2 |
-| `shape` | Subir, bajar, o subir y bajar | `UP` | `UP`, `DOWN`, `UP_THEN_DOWN` | ST-4 |
+| `trigger` | Cada N compases o cada N segundos: `{ unit: Bars \| Seconds, bars, seconds }`. Cada unidad guarda su número: al cambiar de unidad vuelve el suyo | Cada 4 compases; 30 s en segundos | Compases: 1 – 99; segundos: 1 – 600 (10 min). Los segundos deben funcionar con compases de menos de 1 s | ST-1, ST-2 |
+| `shape` | Subir, bajar, o subir y bajar | `Up` | `Up`, `Down`, `UpThenDown` | ST-4 |
 
 Cómo lo programa la app:
 
@@ -529,8 +530,8 @@ Cómo lo programa la app:
 - **El usuario cambia el ritmo:** si el paso ya no cae en un primer pulso, la app lo reprograma
   contando los N compases desde el último paso con la longitud nueva; si ese pulso ya pasó, en el
   primer pulso del compás siguiente.
-- **En el tope:** con `UP` deja de subir; con `UP_THEN_DOWN` empieza a bajar hasta el tempo de
-  inicio; con `DOWN`, para en el mínimo. Si el usuario pone un tempo en el tope o por encima, se
+- **En el tope:** con `Up` deja de subir; con `UpThenDown` empieza a bajar hasta el tempo de
+  inicio; con `Down`, para en el mínimo. Si el usuario pone un tempo en el tope o por encima, se
   aplica lo mismo desde ahí.
 - **Al apagarlo:** `cancelTempoAt()`, y el tempo se queda donde está. La app lo toma de la última
   marca como tempo de la sesión.
@@ -547,12 +548,15 @@ tempo   100 ──── 105 ──── 110 ──── 115 ─ 130 ───
 
 ### 9.3 Mute bars/beats
 
+Son los campos de `Preset.mute` (`MuteSpec`), y del objeto `mute` del archivo `.metronomy` con los
+mismos nombres ([METRONOMY-FILE §3](../../docs/METRONOMY-FILE.md#3-fields)); `seed` no se guarda.
+
 | Propiedad | Descripción | Tipo | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
-| `muteEnabled` | Interruptor de Mute bars/beats | Bool | `false` | — | ST-5, ST-7 a ST-9 | Encenderlo: compás o pulso siguiente. Apagarlo: clic siguiente | Sí | Sí (`setMute`) |
+| `enabled` | Interruptor de Mute bars/beats | Bool | `false` | — | ST-5, ST-7 a ST-9 | Encenderlo: compás o pulso siguiente. Apagarlo: clic siguiente | Sí | Sí (`setMute`) |
 | `regularBars` | Silencia M compases de cada N tocados | Activo; tocar N compases y silenciar M | Apagado; 3 y 1 | N y M: 1 – 99 | ST-7 | Compás | Sí | Sí |
-| `randomBars` | Silencia compases al azar con un porcentaje que puede crecer | Activo; porcentaje; `increaseOver` | Apagado; 20 %; Off | Porcentaje: 5 – 95 %, en pasos de 5; `increaseOver`: Off, 30 s, 1 m, 2 m, 5 m | ST-8 | Compás | Sí | Sí |
-| `randomBeats` | Silencia pulsos al azar con un porcentaje que puede crecer | Activo; porcentaje; `increaseOver` | Apagado; 20 %; Off | Como `randomBars` | ST-9 | Pulso | Sí | Sí |
+| `randomBars` | Silencia compases al azar con un porcentaje que puede crecer | Activo; porcentaje; `increaseOverSeconds` | Apagado; 20 %; Off | Porcentaje: 5 – 95 %, en pasos de 5; `increaseOverSeconds`: 0 (Off), 30, 60, 120, 300 | ST-8 | Compás | Sí | Sí |
+| `randomBeats` | Silencia pulsos al azar con un porcentaje que puede crecer | Activo; porcentaje; `increaseOverSeconds` | Apagado; 20 %; Off | Como `randomBars` | ST-9 | Pulso | Sí | Sí |
 | `seed` | Semilla del azar de `randomBars` y `randomBeats`: con la misma semilla se callan siempre los mismos compases y pulsos | `uint64`, opcional | Vacía: tickwave genera una en cada `play()` | Cualquier `uint64` | TESTING §2.4 | `play()`; dada mientras suena, desde el compás o pulso siguiente | Sí | Sí (`getMuteSeed`) |
 
 Reglas de Mute bars/beats (ENGINE §9, [ADR-0025](../../docs/adr/0025-mute-one-seed-a-die-per-number.md)):
@@ -560,7 +564,7 @@ Reglas de Mute bars/beats (ENGINE §9, [ADR-0025](../../docs/adr/0025-mute-one-s
 - Los tres modos se combinan y un clic calla si cualquiera lo silencia. Un pulso silenciado calla también sus subdivisiones.
 - **`regularBars`** empieza su ciclo en el compás 1, y otra vez en el compás donde entra un cambio cuando se enciende o cambian N o M, tocando primero sus N compases. Un cambio de ritmo no lo reinicia.
 - **`randomBars` y `randomBeats`** tiran un dado al empezar cada compás o pulso. Compases y pulsos se numeran desde el compás 1, sin la cuenta atrás; los pulsos, seguidos, sin volver a 0 en cada compás. El dado mezcla la semilla, el modo (compases o pulsos), el preset (el `preset` de la marca: 1 tras `play()` y uno más en cada preset empezado dentro de la sesión, para que no repita su principio, §7.1) y el número, y da de 0 a 9999, siempre lo mismo para los mismos cuatro. Calla si sale por debajo de la probabilidad en vigor, en centésimas de punto: 20 % es 2000. Los dos dados son independientes: un modo nunca cambia lo que calla el otro. No guarda estado ni reserva memoria.
-- **`increaseOver`** sube el porcentaje desde 0 % en ese tiempo tocado, medido en frames tocados desde donde empieza la subida: el compás 1, o el compás o pulso donde se enciende el modo o cambia su tiempo de `increaseOver`. Cambiar solo el porcentaje no la reinicia: sigue donde iba, hacia el porcentaje nuevo. Ejemplo: `randomBars` al 20 % con 2 minutos, encendido en el minuto 5 de la sesión: 0 % en el 5, 10 % en el 6 y 20 % en el 7.
+- **`increaseOverSeconds`** sube el porcentaje desde 0 % en ese tiempo tocado, medido en frames tocados desde donde empieza la subida: el compás 1, o el compás o pulso donde se enciende el modo o cambia su `increaseOverSeconds`. Cambiar solo el porcentaje no la reinicia: sigue donde iba, hacia el porcentaje nuevo. Ejemplo: `randomBars` al 20 % con 2 minutos, encendido en el minuto 5 de la sesión: 0 % en el 5, 10 % en el 6 y 20 % en el 7.
 - **La semilla:** un `setMute()` sin semilla mientras suena conserva la de la sesión, así que mover un slider nunca vuelve a sortear. Con semilla, se usa desde el compás o pulso siguiente y en cada `play()` después, hasta un `setMute()` sin ella. `getMuteSeed()` la devuelve también después de `stop()`.
 - **Cambios mientras suena:** encender o cambiar un valor se aplica en el compás siguiente (`regularBars`, `randomBars`) o en el pulso siguiente (`randomBeats`); apagar Mute bars/beats, o desmarcar el modo que calla lo que suena, en el clic siguiente.
 - Solo se calla el sonido: la posición, el temporizador y el speed trainer siguen, y con ellos las luces y los contadores del render. El destello y la vibración callan con el sonido (campo `muted` de las marcas, §10). La cuenta atrás nunca se silencia.
@@ -906,8 +910,8 @@ const std::size_t n = met.marks(marcas, tickwave::Metronome::kMaxMarks);   // de
 | SN-4 Volumen maestro hasta 150 % | `masterVolume`, `limiter` | Sí | No (C5, C10) |
 | SN-5 Silencio | `masterVolume` a 0, que pone la app (§5) | Sí: `masterVolume`. El silencio es de la app | No (C10) |
 | SN-6 Paneo | Ninguna: lo aplica la salida al pasar a estéreo (§2). Los clics de prueba también se panean, porque salen por `render()` (§5.1) | No: es de la salida | — |
-| ST-1 a ST-4 Speed trainer | `scheduledTempo` (§9.1); en la app, `speedTrainerEnabled`, `stepBpm`, `maximumTempoOn`, `maximumBpm`, `trigger`, `shape` (§9.2) | Solo `scheduledTempo`; el resto es de la app (C18) | No |
-| ST-7 a ST-9 Mute bars/beats | `muteEnabled`, `regularBars`, `randomBars`, `randomBeats`, `seed`; `setMute()`, `getMuteSeed()` ([ADR-0025](../../docs/adr/0025-mute-one-seed-a-die-per-number.md)) | Sí | Sí |
+| ST-1 a ST-4 Speed trainer | `scheduledTempo` (§9.1); en la app, `enabled`, `stepBpm`, `maximumTempoOn`, `maximumBpm`, `trigger`, `shape` (§9.2) | Solo `scheduledTempo`; el resto es de la app (C18) | No |
+| ST-7 a ST-9 Mute bars/beats | `enabled`, `regularBars`, `randomBars`, `randomBeats`, `seed`; `setMute()`, `getMuteSeed()` ([ADR-0025](../../docs/adr/0025-mute-one-seed-a-die-per-number.md)) | Sí | Sí |
 | TM-1 y TM-2 Temporizador | `timer`, `timerExpiryFrame` | Sí | Sí |
 | TM-4 Tiempo transcurrido | `playedFrames` (§8) | Sí: `playedFrames`. Lo que se ve es del render | Sí |
 | TM-5 Cuenta atrás | `countIn` | Sí: los clics. Lo que se ve es del render | Sí |

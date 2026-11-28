@@ -86,7 +86,7 @@ They are fixed. The engine depends on them, and changing them changes the format
 | Constant | Description | Value | Source | In tickwave | Implemented |
 |---|---|---|---|---|---|
 | `kTicksPerBeat` | Ticks per beat; each click falls on a whole tick with 1–16 subdivisions. ENGINE §4.1 calls it `TICKS_PER_BEAT` | 720720 (= least common multiple of 1…16) | ADR-0003, DOMAIN §4 | Yes | Yes (`src/Metronome.cpp`, private) |
-| Maximum sample rate | The ceiling `ticksToFrames` supports without overflowing; there is no named constant | 192 000 Hz | ENGINE §4.2 (16× headroom in `Long` with its formula; tickwave's is a different one, see *Precision* and C13) | Yes | Yes (implicit in `ticksToFrames`) |
+| Maximum sample rate | The ceiling `ticksToFrames` supports without overflowing; there is no named constant | 192 000 Hz | ENGINE §4.2 (the largest step is 8.3 × 10¹⁸ at 192 kHz, against a ceiling of 9.2 × 10¹⁸; ADR-0044) | Yes | Yes (implicit in `ticksToFrames`) |
 | `Pattern::kMaxBeats` | Beats per bar | 1–16 | ME-1, DOMAIN §3 | Yes | Yes |
 | `Pattern::kMaxSubdivisions` | Clicks per beat | 1–16 | ME-2, DOMAIN §3 | Yes | Yes |
 | Ticks in a bar | Length of a bar in ticks, implicit in the click calculation | `kTicksPerBeat × beats`, max. 11 531 520 | DOMAIN §4 | Yes | Yes (implicit) |
@@ -115,9 +115,11 @@ They are fixed. The engine depends on them, and changing them changes the format
   with exact integer arithmetic, and rounded down. The error does not build up.
 - `ticksToFrames` does not overflow with sample rates of up to 192 kHz and more than a billion
   beats in a row without a tempo change.
-- tickwave does not work bar by bar: it does not use the remainder carry of ENGINE §4.3 (see C13).
-  TESTING §2.1 asks for exactness after a million bars at 137 BPM for that carry;
-  `testFramesForTicksIsExact` tests a million **beats** at 137 BPM with tickwave's arithmetic.
+- Nothing is carried from bar to bar: every click is worked out from the anchor, the start or
+  the last tempo change, as ENGINE §4 says since [ADR-0044](../../docs/adr/0044-engine-plays-the-pattern-from-the-last-tempo-change.md) (C13).
+  `tests/TimingTest.cpp` checks it: every cell of bars of 1 to 16 beats with 1 to 16 cells at
+  tempos from 1 to 900 BPM and rates from 44.1 to 192 kHz, a million bars at 137 BPM, 300 random
+  patterns and 30 minutes at 1, 60, 300 and 900 BPM, every click on its exact frame.
 
 ---
 
@@ -155,8 +157,8 @@ the render (ENGINE §7).
 
 Rule: when the tempo changes, the next click comes at the new distance from the last click that
 sounded. If that position has already passed, it sounds at the current moment (EN-4). There is a
-test for both cases. ENGINE §8 asks for another rule, the phase kept as a fraction of the bar, and
-ADR-0017 keeps it for tempo: see C17.
+test for both cases. ENGINE §8 says the same since [ADR-0043](../../docs/adr/0043-tempo-changes-at-next-click-from-last-click.md), which
+dropped the phase kept as a fraction of the bar (C17).
 
 ---
 
@@ -170,8 +172,9 @@ ADR-0017 keeps it for tempo: see C17.
 | `soundsOfClick` | Sounds that play on one click (accent, beat, subdivision) | Bits: accent, beat, subdivision (0 = silence) | From `pattern` | 0 – 3 sounds at once | DOMAIN §3 and §5.2, MO-3 | Click | Yes | Yes (`Pattern::getSounds`) |
 | `polyrhythmSpec` | A/B/C spec of a polyrhythm; the app turns it into a `pattern` | A = beats per bar (1–16); B = clicks per bar (1–16); C = optional, null = two voices | — | Clicks per beat = lcm(A, B, C) ÷ A, which must be ≤ 16 (DOMAIN §5.3) | MO-4, UI-SPEC §4.2 | The app writes it; the engine receives the `pattern` | No: it is the app's (the engine only receives the `pattern`) | — |
 
-Rule: in `Advanced` and `Standard` the engine compiles the same thing (ADR-0004). A standard
-pattern and its equivalent grid must sound the same.
+Rule: in `Advanced` and `Standard` the editors write the same `Pattern`, and the engine plays it as
+it is, with no compile step (ADR-0004, [ADR-0044](../../docs/adr/0044-engine-plays-the-pattern-from-the-last-tempo-change.md)). A standard pattern and its equivalent grid sound the
+same.
 
 ### 4.1 `Pattern` notation
 
@@ -974,7 +977,7 @@ const std::size_t n = met.marks(marks, tickwave::Metronome::kMaxMarks);    // fr
 | TM-5 Count-in | `countIn` | Yes: the clicks. What is seen belongs to the render | Yes |
 | TM-6 Pause | `pause()`, `resume()` (§13.1) | Yes | Yes |
 | TM-7 Live mode: timer and times | `startPreset` with `At::EndOfPreset` (§7.1), `runPlayedFrames` (§8) | Yes: the preset change and the run's frames. What is seen belongs to the render | Yes |
-| NF-1 Accuracy over 30 min at 1, 60, 300 and 900 BPM | `kTicksPerBeat`, `ticksToFrames` | Yes | Yes (tested for a million beats at 137 BPM) |
+| NF-1 Accuracy over 30 min at 1, 60, 300 and 900 BPM | `kTicksPerBeat`, `ticksToFrames` | Yes | Yes: 30 minutes at each of the four tempos, every click on its exact frame (`tests/TimingTest.cpp`) |
 | NF-4 Stability in fragile cases (1 beat, extreme numbers) | Range validation | Yes | Partial |
 
 ---
@@ -988,7 +991,7 @@ gaps that have to be decided before implementing.
 ENGINE §8 says that `beatsPerBar`, `clicksPerBeat` and the pattern change at the **next
 bar**. You asked for the **next click**, and that is how it is implemented. According to
 [docs/adr/README.md](../../docs/adr/README.md), a change of decision is recorded with a new ADR
-that supersedes the previous one. Done: [ADR-0017](../../docs/adr/0017-rhythm-changes-at-next-click.md) supersedes the ENGINE §8 rule for rhythm. For tempo it still has to be recorded: ADR-0017 leaves tempo with the ENGINE §8 rule (C17).
+that supersedes the previous one. Done: [ADR-0017](../../docs/adr/0017-rhythm-changes-at-next-click.md) supersedes the ENGINE §8 rule for rhythm. For tempo, [ADR-0043](../../docs/adr/0043-tempo-changes-at-next-click-from-last-click.md) does the same (2026-11-28, C17).
 
 **C2. When sound changes apply. Resolved (2026-11-05): next start, [ADR-0018](../../docs/adr/0018-sound-changes-at-next-start.md). EN-4 amended: only BPM, time signature and subdivision change live.**
 ENGINE §8 and PREFERENCES say that changing the sound (set or custom sound) applies at the
@@ -1077,14 +1080,16 @@ frames tickwave had reached when its first callback arrived. What the old stream
 is lost (about 32 ms with Balanced): a stumble, and then the beat carries on exact. And there is a fourth
 buffer profile, Minimum (2 bursts), which is only offered where the output counts underruns.
 
-**C13. Shape of the engine: BarSchedule or Pattern.**
-DOMAIN §5 and ADR-0004 say the engine only understands a `BarSchedule` compiled off the audio thread.
-tickwave reads the `Pattern` directly and works out the next click. It has to be decided which of the two shapes
-is the engine's.
-The arithmetic goes with the shape: ENGINE §4.2 to §4.4 places each click from the start of its bar, with the
+**C13. Shape of the engine: BarSchedule or Pattern. Resolved (2026-11-28): the `Pattern`, [ADR-0044](../../docs/adr/0044-engine-plays-the-pattern-from-the-last-tempo-change.md).**
+DOMAIN §5 and ADR-0004 said the engine only understands a `BarSchedule` compiled off the audio thread.
+tickwave reads the `Pattern` directly and works out the next click.
+The arithmetic goes with the shape: ENGINE §4.2 to §4.4 placed each click from the start of its bar, with the
 remainder carry of §4.3; tickwave places it from the last tempo change, with `ticksToFrames`
-(§1, *Precision*). Both have an error of less than one sample that does not build up, but ENGINE §4
-declares itself normative.
+(§1, *Precision*). Both have an error of less than one sample that does not build up.
+Decided: the engine plays the `Pattern`, as tickwave does; it works, and with it a change of rhythm
+at the next click is simple. ADR-0044 supersedes the `BarSchedule` of ADR-0004 and DOMAIN §5 and the
+per-bar arithmetic of ENGINE §4, and ENGINE §4, DOMAIN §5 and TESTING §2.1 to §2.3 now describe
+tickwave. Nothing changes in tickwave but a new test, `tests/TimingTest.cpp`.
 
 **C14. Freeing the configuration snapshots. Resolved (2026-11-24), [ADR-0020](../../docs/adr/0020-live-mode-switches-presets-in-one-run.md).**
 ADR-0006 and ENGINE §3 use an atomic reference to an immutable snapshot. The audio thread cannot
@@ -1106,13 +1111,15 @@ While playing, a tap has to move the phase so that the beat falls where it is ta
 knows how to measure the taps and which frame is being heard, but the engine has no method to move the phase
 without changing the tempo. Which one is still to be decided; for example, *the next beat falls on this frame*.
 
-**C17. When a tempo change applies.**
+**C17. When a tempo change applies. Resolved (2026-11-28): tickwave's rule, [ADR-0043](../../docs/adr/0043-tempo-changes-at-next-click-from-last-click.md).**
 §3 and tickwave place the next click at the new distance from the last one that sounded (decision
-C1). ENGINE §8 asks to keep the phase: the position within the bar is kept as a fraction. And
-ADR-0017, which changed the rule for rhythm, says tempo keeps the ENGINE §8 rule. The two
+C1). ENGINE §8 asked to keep the phase: the position within the bar kept as a fraction. And
+ADR-0017, which changed the rule for rhythm, said tempo kept the ENGINE §8 rule. The two
 rules give different clicks: at 60 BPM, if the tempo goes to 120 BPM half a beat after the last
-click, tickwave plays the next one at that moment and ENGINE §8, 0.25 s later. It has to be decided
-which one holds and recorded in an ADR, or tickwave changed.
+click, tickwave plays the next one at that moment and ENGINE §8, 0.25 s later. Decided: ENGINE
+describes the engine, and the engine is tickwave, so tickwave's rule holds. ADR-0043 supersedes the
+phase-preserving change of ENGINE §8 and the tempo line of ADR-0017; ENGINE §8, UI-SPEC and
+REQUIREMENTS follow it. Nothing changes in tickwave.
 
 **C18. The speed trainer, split between the engine and the app. Resolved (2026-11-12), [ADR-0022](../../docs/adr/0022-speed-trainer-split-app-engine.md).**
 ENGINE §2 and §9 put the whole speed trainer in the engine. Now it is split like this (§9.1 and §9.2):

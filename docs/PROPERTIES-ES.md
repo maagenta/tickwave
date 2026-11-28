@@ -86,7 +86,7 @@ Son fijas. El motor depende de ellas, y cambiarlas cambia el formato.
 | Constante | Descripción | Valor | Origen | En tickwave | Implementado |
 |---|---|---|---|---|---|
 | `kTicksPerBeat` | Ticks por pulso; cada clic cae en un tick entero con 1–16 subdivisiones. En ENGINE §4.1 se llama `TICKS_PER_BEAT` | 720720 (= mín. común múltiplo de 1…16) | ADR-0003, DOMAIN §4 | Sí | Sí (`src/Metronome.cpp`, privada) |
-| Frecuencia máxima de muestreo | Tope que `ticksToFrames` soporta sin desbordar; no hay constante con nombre | 192 000 Hz | ENGINE §4.2 (16× de margen en `Long` con su fórmula; la de tickwave es otra, ver *Precisión* y C13) | Sí | Sí (implícito en `ticksToFrames`) |
+| Frecuencia máxima de muestreo | Tope que `ticksToFrames` soporta sin desbordar; no hay constante con nombre | 192 000 Hz | ENGINE §4.2 (el paso más grande es 8,3 × 10¹⁸ a 192 kHz, frente a un techo de 9,2 × 10¹⁸; ADR-0044) | Sí | Sí (implícito en `ticksToFrames`) |
 | `Pattern::kMaxBeats` | Pulsos por compás | 1–16 | ME-1, DOMAIN §3 | Sí | Sí |
 | `Pattern::kMaxSubdivisions` | Clics por pulso | 1–16 | ME-2, DOMAIN §3 | Sí | Sí |
 | Ticks de un compás | Duración de un compás en ticks, implícita en el cálculo de clics | `kTicksPerBeat × pulsos`, máx. 11 531 520 | DOMAIN §4 | Sí | Sí (implícito) |
@@ -115,10 +115,11 @@ Son fijas. El motor depende de ellas, y cambiarlas cambia el formato.
   tempo), con aritmética entera exacta, y se redondea hacia abajo. El error no se acumula.
 - `ticksToFrames` no se desborda con frecuencias de muestreo de hasta 192 kHz y más de mil
   millones de pulsos seguidos sin cambiar el tempo.
-- tickwave no calcula compás a compás: no usa el acarreo de resto de ENGINE §4.3 (ver C13).
-  TESTING §2.1 pide exactitud tras un millón de compases a 137 BPM para ese acarreo;
-  `testFramesForTicksIsExact` prueba un millón de **pulsos** a 137 BPM con la aritmética de
-  tickwave.
+- No se arrastra nada de compás a compás: cada clic se calcula desde el ancla, el inicio o el
+  último cambio de tempo, como dice ENGINE §4 desde [ADR-0044](../../docs/adr/0044-engine-plays-the-pattern-from-the-last-tempo-change.md) (C13).
+  `tests/TimingTest.cpp` lo comprueba: cada celda de compases de 1 a 16 pulsos con 1 a 16 celdas a
+  tempos de 1 a 900 BPM y frecuencias de 44,1 a 192 kHz, un millón de compases a 137 BPM, 300
+  ritmos al azar y 30 minutos a 1, 60, 300 y 900 BPM, cada clic en su frame exacto.
 
 ---
 
@@ -156,8 +157,8 @@ render (ENGINE §7).
 
 Regla: al cambiar el tempo, el clic siguiente sale a la nueva distancia desde el último clic que
 sonó. Si esa posición ya pasó, suena en el momento actual (EN-4). Hay test para ambos casos.
-ENGINE §8 pide otra regla, la fase conservada como fracción del compás, y ADR-0017 la mantiene
-para el tempo: ver C17.
+ENGINE §8 dice lo mismo desde [ADR-0043](../../docs/adr/0043-tempo-changes-at-next-click-from-last-click.md), que quitó la fase conservada
+como fracción del compás (C17).
 
 ---
 
@@ -171,8 +172,8 @@ para el tempo: ver C17.
 | `soundsOfClick` | Sonidos que suenan en un clic (acento, pulso, subdivisión) | Bits: acento, pulso, subdivisión (0 = silencio) | Según `pattern` | 0 – 3 sonidos a la vez | DOMAIN §3 y §5.2, MO-3 | Clic | Sí | Sí (`Pattern::getSounds`) |
 | `polyrhythmSpec` | Especificación A/B/C de una polirritmia; la app la convierte en `pattern` | A = pulsos por compás (1–16); B = clics por compás (1–16); C = opcional, nulo = dos voces | — | Clics por pulso = mcm(A, B, C) ÷ A, que tiene que ser ≤ 16 (DOMAIN §5.3) | MO-4, UI-SPEC §4.2 | Lo escribe la app; el motor recibe el `pattern` | No: es de la app (el motor solo recibe el `pattern`) | — |
 
-Regla: en `Advanced` y `Standard` el motor compila lo mismo (ADR-0004). Una pauta
-estándar y su rejilla equivalente tienen que sonar igual.
+Regla: en `Advanced` y `Standard` los editores escriben el mismo `Pattern`, y el motor lo toca tal
+cual, sin compilarlo (ADR-0004, [ADR-0044](../../docs/adr/0044-engine-plays-the-pattern-from-the-last-tempo-change.md)). Una pauta estándar y su rejilla equivalente suenan igual.
 
 ### 4.1 Notación del `Pattern`
 
@@ -970,7 +971,7 @@ const std::size_t n = met.marks(marcas, tickwave::Metronome::kMaxMarks);   // de
 | TM-5 Cuenta atrás | `countIn` | Sí: los clics. Lo que se ve es del render | Sí |
 | TM-6 Pausa | `pause()`, `resume()` (§13.1) | Sí | Sí |
 | TM-7 El modo en vivo: temporizador y tiempos | `startPreset` con `At::EndOfPreset` (§7.1), `runPlayedFrames` (§8) | Sí: el cambio de preset y los frames de la sesión. Lo que se ve es del render | Sí |
-| NF-1 Exactitud de 30 min a 1, 60, 300 y 900 BPM | `kTicksPerBeat`, `ticksToFrames` | Sí | Sí (probado para un millón de pulsos a 137 BPM) |
+| NF-1 Exactitud de 30 min a 1, 60, 300 y 900 BPM | `kTicksPerBeat`, `ticksToFrames` | Sí | Sí: 30 minutos a cada uno de los cuatro tempos, cada clic en su frame exacto (`tests/TimingTest.cpp`) |
 | NF-4 Estabilidad en casos frágiles (1 pulso, números extremos) | Validación de rangos | Sí | Parcial |
 
 ---
@@ -984,7 +985,7 @@ huecos que hay que decidir antes de implementar.
 ENGINE §8 dice que `beatsPerBar`, `clicksPerBeat` y el patrón cambian en el **siguiente
 compás**. Tú pediste el **siguiente clic**, y así está implementado. Según
 [docs/adr/README.md](../../docs/adr/README.md), un cambio de decisión se registra con una ADR
-nueva que sustituye a la anterior. Hecho: [ADR-0017](../../docs/adr/0017-rhythm-changes-at-next-click.md) sustituye la regla de ENGINE §8 para el ritmo. Para el tempo falta registrarlo: ADR-0017 deja el tempo con la regla de ENGINE §8 (C17).
+nueva que sustituye a la anterior. Hecho: [ADR-0017](../../docs/adr/0017-rhythm-changes-at-next-click.md) sustituye la regla de ENGINE §8 para el ritmo. Para el tempo, [ADR-0043](../../docs/adr/0043-tempo-changes-at-next-click-from-last-click.md) hace lo mismo (2026-11-28, C17).
 
 **C2. Momento del cambio de sonido. Resuelto (2026-11-05): siguiente start, [ADR-0018](../../docs/adr/0018-sound-changes-at-next-start.md). EN-4 enmendado: solo BPM, compás y subdivisión cambian en caliente.**
 ENGINE §8 y PREFERENCES dicen que cambiar el sonido (set o sonido propio) se aplica en el
@@ -1072,14 +1073,16 @@ frames que tickwave llevaba cuando llegó su primer callback. Lo que el stream v
 se pierde (unos 32 ms con Balanced): un tropiezo, y después el pulso sigue exacto. Y hay un cuarto
 perfil de búfer, Minimum (2 ráfagas), que solo se ofrece donde la salida cuenta los underruns.
 
-**C13. Forma del motor: BarSchedule o Pattern.**
-DOMAIN §5 y ADR-0004 dicen que el motor solo entiende un `BarSchedule` compilado fuera del hilo de audio.
-tickwave lee el `Pattern` directamente y calcula el siguiente clic. Hay que decidir cuál de las dos formas
-es la del motor.
-La aritmética va con la forma: ENGINE §4.2 a §4.4 coloca cada clic desde el inicio de su compás, con el
+**C13. Forma del motor: BarSchedule o Pattern. Resuelto (2026-11-28): el `Pattern`, [ADR-0044](../../docs/adr/0044-engine-plays-the-pattern-from-the-last-tempo-change.md).**
+DOMAIN §5 y ADR-0004 decían que el motor solo entiende un `BarSchedule` compilado fuera del hilo de audio.
+tickwave lee el `Pattern` directamente y calcula el siguiente clic.
+La aritmética va con la forma: ENGINE §4.2 a §4.4 colocaba cada clic desde el inicio de su compás, con el
 acarreo de resto de §4.3; tickwave lo coloca desde el último cambio de tempo, con `ticksToFrames`
-(§1, *Precisión*). Las dos tienen un error de menos de una muestra que no se acumula, pero ENGINE §4
-se declara normativa.
+(§1, *Precisión*). Las dos tienen un error de menos de una muestra que no se acumula.
+Decidido: el motor toca el `Pattern`, como hace tickwave; funciona, y con él un cambio de ritmo en
+el siguiente clic es sencillo. ADR-0044 sustituye el `BarSchedule` de ADR-0004 y DOMAIN §5 y la
+aritmética por compases de ENGINE §4, y ENGINE §4, DOMAIN §5 y TESTING §2.1 a §2.3 describen ahora
+tickwave. En tickwave no cambia nada salvo un test nuevo, `tests/TimingTest.cpp`.
 
 **C14. Liberación de las instantáneas de configuración. Resuelto (2026-11-24), [ADR-0020](../../docs/adr/0020-live-mode-switches-presets-in-one-run.md).**
 ADR-0006 y ENGINE §3 usan una referencia atómica a una instantánea inmutable. El hilo de audio no puede
@@ -1101,13 +1104,15 @@ Mientras suena, un toque tiene que mover la fase para que el pulso caiga donde s
 sabe medir los toques y qué frame se oye, pero el motor no tiene ningún método para mover la fase
 sin cambiar el tempo. Falta decidir cuál; por ejemplo, *el siguiente pulso cae en este frame*.
 
-**C17. Momento del cambio de tempo.**
+**C17. Momento del cambio de tempo. Resuelto (2026-11-28): la regla de tickwave, [ADR-0043](../../docs/adr/0043-tempo-changes-at-next-click-from-last-click.md).**
 §3 y tickwave colocan el clic siguiente a la nueva distancia desde el último que sonó (decisión
-C1). ENGINE §8 pide conservar la fase: la posición dentro del compás se mantiene como fracción. Y
-ADR-0017, que cambió la regla para el ritmo, dice que el tempo sigue con la de ENGINE §8. Las dos
+C1). ENGINE §8 pedía conservar la fase: la posición dentro del compás se mantenía como fracción. Y
+ADR-0017, que cambió la regla para el ritmo, decía que el tempo seguía con la de ENGINE §8. Las dos
 reglas dan clics distintos: a 60 BPM, si el tempo pasa a 120 BPM medio pulso después del último
-clic, tickwave hace sonar el siguiente en ese momento y ENGINE §8, 0,25 s después. Hay que decidir
-cuál vale y registrarlo con una ADR, o cambiar tickwave.
+clic, tickwave hace sonar el siguiente en ese momento y ENGINE §8, 0,25 s después. Decidido: ENGINE
+describe el motor, y el motor es tickwave, así que vale la regla de tickwave. ADR-0043 sustituye el
+cambio con la fase conservada de ENGINE §8 y la línea del tempo de ADR-0017; ENGINE §8, UI-SPEC y
+REQUIREMENTS la siguen. En tickwave no cambia nada.
 
 **C18. El speed trainer, repartido entre el motor y la app. Resuelto (2026-11-12), [ADR-0022](../../docs/adr/0022-speed-trainer-split-app-engine.md).**
 ENGINE §2 y §9 ponen todo el speed trainer en el motor. Ahora se reparte así (§9.1 y §9.2):

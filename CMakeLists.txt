@@ -111,6 +111,12 @@ target_link_libraries(tickwave_allocation_tests PRIVATE tickwave)
 target_compile_options(tickwave_allocation_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME allocation COMMAND tickwave_allocation_tests)
 
+# The timing arithmetic and every click on its frame (ENGINE §4, ADR-0044, NF-1).
+add_executable(tickwave_timing_tests tests/TimingTest.cpp)
+target_link_libraries(tickwave_timing_tests PRIVATE tickwave)
+target_compile_options(tickwave_timing_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME timing COMMAND tickwave_timing_tests)
+
 add_executable(tickwave_ogg_tests tests/OggDecoderTest.cpp)
 target_link_libraries(tickwave_ogg_tests PRIVATE tickwave_ogg)
 target_compile_definitions(tickwave_ogg_tests PRIVATE

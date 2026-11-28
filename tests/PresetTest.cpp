@@ -138,7 +138,7 @@ void testEndOfPresetAfterATimerInBars() {
     // The first preset has a 2-bar timer: instead of ending the run at 4000, the armed preset
     // starts there.
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     Preset first = test::presetOf("[a, b]", 60);
     first.timer = {.enabled = true, .bars = 2};
     CHECK(m.startPreset(first, At::Now));  // stopped: what play() starts
@@ -160,7 +160,7 @@ void testEndOfPresetAfterATimerInSeconds() {
     // [a, b, b, b] at 50 BPM, bars of 4800 frames, with a 3-second timer. It is reached at 3000,
     // in the middle of a beat; the armed preset starts at the end of that bar, 4800.
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     Preset first = test::presetOf("[a, b, b, b]", 50);
     first.timer = {.enabled = true, .unit = tickwave::TimerUnit::Time, .seconds = 3};
     CHECK(m.startPreset(first, At::Now));
@@ -235,7 +235,7 @@ void testCancelAtATimerInBarsEndsTheRun() {
     // [a, b] at 60 BPM, a 2-bar timer: the end is at 4000. A preset is armed for it and then
     // withdrawn at 1500, so nothing takes over and the run ends there, as with no preset at all.
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     Preset first = test::presetOf("[a, b]", 60);
     first.timer = {.enabled = true, .bars = 2};
     CHECK(m.startPreset(first, At::Now));
@@ -260,7 +260,7 @@ void testCancelAtATimerInSecondsEndsAtItsFrame() {
     // is reached: the run ends at its exact frame, 3000, in the middle of a beat, and not at the
     // end of the bar as it would with a preset waiting.
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     Preset first = test::presetOf("[a, b, b, b]", 50);
     first.timer = {.enabled = true, .unit = tickwave::TimerUnit::Time, .seconds = 3};
     CHECK(m.startPreset(first, At::Now));
@@ -284,7 +284,7 @@ void testCancelAfterTheTimerInSecondsWasReachedEndsTheBar() {
     // The same, withdrawn at 3500, after the timer was reached with a preset waiting: the bar
     // plays to its end and the run ends there, 4800, since it is past the timer's own frame.
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     Preset first = test::presetOf("[a, b, b, b]", 50);
     first.timer = {.enabled = true, .unit = tickwave::TimerUnit::Time, .seconds = 3};
     CHECK(m.startPreset(first, At::Now));
@@ -400,7 +400,7 @@ void testCancelWhilePausedKeepsThePresetFromStarting() {
 void testCancelWhileStoppedKeepsWhatPlayStarts() {
     // Stopped, a preset is not waiting: it is loaded for the next play(), and a withdrawal leaves it.
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     CHECK(m.startPreset(test::presetOf("[b, s]", 120), At::EndOfBar));
     m.cancelPending();
     CHECK(m.getTempo() == tickwave::bpm(120));
@@ -416,7 +416,7 @@ void testCancelWhileStoppedKeepsWhatPlayStarts() {
 void testAPresetCanBeAskedForAgainAfterACancel() {
     // [a, b] at 60 BPM, a 2-bar timer. Armed, withdrawn, armed with another: the other starts at 4000.
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     Preset first = test::presetOf("[a, b]", 60);
     first.timer = {.enabled = true, .bars = 2};
     CHECK(m.startPreset(first, At::Now));
@@ -454,7 +454,7 @@ void testCancelWorksWithTheRunSplitIntoTwo() {
     // than 0 seconds is asked for, so it is withdrawn; the run ends at the timer, and the app
     // starts the next item by play().
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     Preset slowBlues = test::presetOf("[a, b]", 60);
     slowBlues.timer = {.enabled = true, .bars = 2};
     const Preset funk = test::presetOf("[a, b, b]", 90);
@@ -554,7 +554,7 @@ void testTheTempoPercentStaysAcrossASwitch() {
 
 void testWhileStoppedItIsWhatPlayStarts() {
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     Preset p = test::presetOf("[b, s]", 120);
     p.countIn = {.enabled = true, .unit = tickwave::CountInUnit::Beats, .n = 1};
     CHECK(m.startPreset(p, At::EndOfBar));  // whatever the moment
@@ -667,7 +667,7 @@ void testEachPresetRollsItsOwnDice() {
     // Random bars at 50 % with seed 11 in two presets. The second keeps the run's seed and rolls
     // with its number, 2, so it does not repeat the silences of the run's start.
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     Preset first = test::presetOf("[a]", 600);
     first.timer = {.enabled = true, .bars = 100};
     first.mute = {.enabled = true, .randomBars = {.enabled = true, .percent = 50}, .seed = 11};
@@ -734,7 +734,7 @@ void testTheLiveModeExample() {
     const Preset encore{.pattern = tickwave::Pattern::parse("[a, b, b]"),
                         .tempo = tickwave::bpm(120)};
     tickwave::Metronome m;
-    m.setSound(test::slowClickConfig());
+    m.setSound(test::slowSound());
     CHECK(m.startPreset(slowBlues, At::Now));  // stopped: the preset that play() starts
     m.play();
     CHECK(m.startPreset(funkGroove, At::EndOfPreset));  // armed for when the 12 bars are up

@@ -13,10 +13,10 @@ La librería tiene tres objetos, dos tipos de datos y una función de apoyo, y l
 | `tickwave::Preset` | `include/tickwave/Preset.hpp` | **Lo que se guarda con un preset**: ritmo, tempo, cuenta atrás (`CountIn`), temporizador (`Timer`) y Mute bars/beats (`MuteSpec`), en structs que se escriben con nombres. Lo recibe `startPreset` (§7.1); `CountIn`, `Timer` y `MuteSpec` también sus ajustes. |
 | `tickwave::Mark` | `include/tickwave/Mark.hpp` | **Lo que ha sonado**: desde qué frame rige cada tempo, ritmo y posición (§10). Las copia `marks()`. |
 | `tickwave::Pattern` | `include/tickwave/Pattern.hpp` | **Qué suena en cada pulso**: el ritmo de un compás, escrito como lista (§4.1). |
-| `tickwave::ClickLibrary` | `include/tickwave/ClickLibrary.hpp` | **Cómo suena**: tiene los tres sonidos ya preparados (a la frecuencia de la salida, con su tono y su corte) y los mezcla en un buffer. Lo crea el `Metronome` internamente. Cada sonido está en varias duraciones, y cada clic suena con la que cabe hasta el siguiente ([ADR-0037](../../docs/adr/0037-one-channel-sounds-prepared-in-lengths.md)). Hoy sintetiza los clics; con [ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md) los prepara a partir de un `SoundSet` (§13.3). |
+| `tickwave::ClickLibrary` | `include/tickwave/ClickLibrary.hpp` | **Cómo suena**: tiene los tres sonidos ya preparados (a la frecuencia de la salida, con su tono y su corte) y los mezcla en un buffer. Lo crea el `Metronome` internamente. Cada sonido está en varias duraciones, y cada clic suena con la que cabe hasta el siguiente ([ADR-0037](../../docs/adr/0037-one-channel-sounds-prepared-in-lengths.md)). Los prepara a partir de un `SoundSet` ([ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md), §13.3), que define `include/tickwave/SoundSet.hpp`; hasta que se llama a `setSound()`, a partir de tres clics sintetizados en el código. |
 | `tickwave::fitLength` | `include/tickwave/FitLength.hpp` | **Cuánto dura**: acorta un sonido sin cambiar su tono, con el golpe intacto y el resto comprimido con Signalsmith Stretch. La usa `ClickLibrary` para hacer las duraciones de cada sonido ([ADR-0037](../../docs/adr/0037-one-channel-sounds-prepared-in-lengths.md), §13.3). **Existe**, con sus tests. |
 | `tickwave::shiftPitch` | `include/tickwave/PitchShift.hpp` | **A qué tono suena**: cambia el tono de un sonido sin cambiar su duración, con Signalsmith Stretch, copiado en `third_party/signalsmith/`. La usa `setSound()` al preparar el sonido ([ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md), §13.3). **Existe**, con sus tests. |
-| `tickwave::decodeOgg`, `tickwave::load` | `include/tickwave/OggDecoder.hpp` (librería `tickwave_ogg`) | **De dónde sale el sonido**: convierte un archivo Ogg Vorbis en muestras mono, al cargar. `load()` lo lee de una ruta o de unos bytes y lo devuelve listo para un `SoundSet`; el `Metronome` no las usa ([ADR-0026](../../docs/adr/0026-sound-sets-ogg-vorbis.md), [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md), §13.3). `load()` no existe todavía. |
+| `tickwave::decodeOgg`, `tickwave::load` | `include/tickwave/OggDecoder.hpp` (librería `tickwave_ogg`) | **De dónde sale el sonido**: convierte un archivo Ogg Vorbis en muestras mono, al cargar. `load()` lo lee de una ruta o de unos bytes y lo devuelve listo para un `SoundSet`; el `Metronome` no las usa ([ADR-0026](../../docs/adr/0026-sound-sets-ogg-vorbis.md), [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md), §13.3). |
 
 Las propiedades están en §1 a §9, lo que el motor publica (las marcas) en §10 y los métodos en §13.
 
@@ -100,6 +100,12 @@ Son fijas. El motor depende de ellas, y cambiarlas cambia el formato.
 | `MAX_VOICES` | Clics a la vez en la mezcla: el que suena y los que se apagan donde los cortó otro clic; en tickwave, `Metronome::kMaxVoices` | **4** | ENGINE §5, ADR-0037 | Sí | Sí |
 | `ClickLibrary::kMaxClicksPerSecond` | Clics por segundo como máximo: 900 BPM × 16 clics por pulso. La versión más corta de un sonido dura `sampleRate / 240` frames o menos, el hueco más corto (4,2 ms) | 240 | ADR-0037 | Sí | Sí |
 | `ClickLibrary::kCutFadeMs` | Lo que tarda en apagarse un clic cuando el siguiente llega antes de lo previsto | 1,5 ms | ADR-0037 | Sí | Sí |
+| `kCutFadeMs` | El fundido al final de un sonido cortado (`lengthMs`), hasta 0. No es el de arriba | 2 ms | ADR-0028, ADR-0029 | Sí | Sí (`tickwave/SoundSet.hpp`) |
+| `kPrepareVersion` | Versión de la preparación: sube cuando el mismo `SoundSet` saldría en otras muestras, para que los bytes que guarda la app se preparen de nuevo (§5.2) | 1 | ADR-0038 | Sí | Sí (`tickwave/SoundSet.hpp`) |
+| `Metronome::kMinVolume` / `kMaxVolume` | Rango del volumen maestro y de los faders | 0 – 150 % | SN-3, SN-4 | Sí | Sí |
+| `Metronome::kGainRampMs` | Lo que tarda un cambio de volumen o de un fader en llegar a su ganancia nueva (§5) | 5 ms | §5 | Sí | Sí |
+| `Metronome::kLimiterKnee` | Dónde empieza el limitador a curvar la salida (§5) | 0,9 | ENGINE §5 | Sí | Sí |
+| `Metronome::kPreviewSetGapMs` | El espacio entre los tres sonidos de `previewSet()` | 250 ms | ADR-0023 | Sí | Sí |
 
 ### Precisión
 
@@ -120,7 +126,7 @@ Son fijas. El motor depende de ellas, y cambiarlas cambia el formato.
 
 | Propiedad | Descripción | Tipo y unidad | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
-| `sampleRate` | Frecuencia a la que el motor escribe; la da el dispositivo | Int, Hz | Frecuencia nativa del dispositivo: la del stream de Oboe, que se abre sin pedir frecuencia (`getSampleRate()`) | 44 100, 48 000, 96 000 (probados); hasta 192 000 | EN-2, ENGINE §6, TESTING §4 | Inicio | Sí: la app la pasa en `SoundSet.sampleRate` (ADR-0028); si la salida cambia de frecuencia entre dos reproducciones, la app vuelve a llamar a `setSound()` | Parcial: `ClickConfig.sampleRate`, por defecto 48 000 |
+| `sampleRate` | Frecuencia a la que el motor escribe; la da el dispositivo | Int, Hz | Frecuencia nativa del dispositivo: la del stream de Oboe, que se abre sin pedir frecuencia (`getSampleRate()`) | 44 100, 48 000, 96 000 (probados); hasta 192 000 | EN-2, ENGINE §6, TESTING §4 | Inicio | Sí: la app la pasa en `SoundSet.sampleRate` (ADR-0028); si la salida cambia de frecuencia entre dos reproducciones, la app vuelve a llamar a `setSound()` | Sí: `SoundSet.sampleRate`, por defecto 48 000 |
 | `framesPerBlock` | Frames que la salida pide en cada llamada a `render` | Int, frames | Una ráfaga del dispositivo: Oboe llama una vez por ráfaga, y el número puede variar de una llamada a otra | Ráfagas de 96–256 frames | ENGINE §5, §6 | Inicio | Sí: la recibe de la salida, que elige el tamaño | Sí: el argumento `frames` de `render`, de cualquier tamaño |
 
 El motor escribe siempre un canal, mono (ENGINE §5). La salida (`:core:audio`, con Oboe, [ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) no
@@ -225,21 +231,21 @@ la del tempo.
 | Propiedad | Descripción | Tipo y unidad | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
 | `soundSet` (preferencia) | Set de sonidos elegido: uno incorporado o el sonido propio | Id de un set incorporado, o `custom` | `woodblock` | Ids de SN-1 | SN-1, PREFERENCES *Sound set* | Inicio (ADR-0018) | Sí: recibe sus tres sonidos ya decodificados, en un `SoundSet` (§5.2). El id y los archivos son de la app (ADR-0028) | No: solo hay síntesis |
-| `customSound[accent, beat, subdivision]` | El sonido grabado de cada tipo en el sonido propio: uno incorporado o uno de *My sounds* | `ClickSound.sample`: `shared_ptr<const DecodedSound>`, mono, a su propia frecuencia | Clave ff, Wittner, Hi-Hat Closed | Los incorporados (dos grupos) o los del usuario, hasta 2 s | SN-2, SN-9, PREFERENCES *Custom sound*, ADR-0027 | Inicio (ADR-0018) | Sí: lo recibe decodificado. Elegirlo, leerlo y decodificarlo es de la app; tickwave no guarda nada (ADR-0028) | No |
-| `customAccentHz` | Tono del acento del sonido propio. El sonido se trata como C4 (`kC4Hz`, 261,63 Hz): a esa frecuencia suena como se grabó, sin tocarlo, y a otra sube o baja **sin cambiar su duración** (`pitchShift`, abajo; ADR-0027, [ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)) | Float, Hz (`ClickSound.hz`) | `kC4Hz` (261,6256): como se grabó | C1 – C7: 32,70 – 2 093,00 | SN-2, DATA-FORMAT §3 | Inicio (C2) | Sí | Parcial: `shiftPitch` existe, todavía con el rango 200 – 4 000; `setSound()` aún sintetiza (`accentHz` = 1 500) |
-| `customBeatHz` | Tono del pulso del sonido propio, igual que `customAccentHz` | Float, Hz (`ClickSound.hz`) | `kC4Hz` | C1 – C7 | SN-2 | Inicio (C2) | Sí | Parcial, como `customAccentHz` |
-| `customSubdivisionHz` | Tono de la subdivisión del sonido propio, igual que `customAccentHz` | Float, Hz (`ClickSound.hz`) | `kC4Hz` | C1 – C7 | SN-2 | Inicio (C2) | Sí | Parcial, como `customAccentHz` |
-| `customAccentLengthMs` | Corte del acento del sonido propio, con un fundido lineal de `kCutFadeMs` (2 ms) que acaba en cero. `0` = sin cortar: suena entero, como en los sets. Una duración mayor que el sonido también lo deja entero. El tono no cambia la duración del sonido ([ADR-0029](../../docs/adr/0029-custom-sound-length-per-role-to-uncut.md), ADR-0030) | Float, ms (`ClickSound.lengthMs`) | `0`: sin cortar | `0`, o 5 – 2 000 | SN-2, DATA-FORMAT §3 | Inicio (C2) | Sí | No: hoy es la duración del clic sintetizado, común a los tres (`lengthMs` = 30) |
-| `customBeatLengthMs` | Corte del pulso del sonido propio, igual que `customAccentLengthMs` | Float, ms (`ClickSound.lengthMs`) | `0` | `0`, o 5 – 2 000 | SN-2 | Inicio (C2) | Sí | No, como `customAccentLengthMs` |
-| `customSubdivisionLengthMs` | Corte de la subdivisión del sonido propio, igual que `customAccentLengthMs` | Float, ms (`ClickSound.lengthMs`) | `0` | `0`, o 5 – 2 000 | SN-2 | Inicio (C2) | Sí | No, como `customAccentLengthMs` |
-| `clickGain[accent, beat, subdivision]` | Ganancia de cada tipo de sonido | Float, lineal (`ClickSound.gain`) | `1.0`; en el set por defecto, `1.0`, `0.7` y `0.45` (valores de tickwave; ningún documento los fija) | 0 – 1+ | DOMAIN §5 (campo `gain`), SN-3 | Inicio (va en el `SoundSet`, ADR-0018) | Sí | Parcial: `ClickConfig.*Gain` |
+| `customSound[accent, beat, subdivision]` | El sonido grabado de cada tipo en el sonido propio: uno incorporado o uno de *My sounds* | `ClickSound.sample`: `shared_ptr<const DecodedSound>`, mono, a su propia frecuencia | Clave ff, Wittner, Hi-Hat Closed | Los incorporados (dos grupos) o los del usuario, hasta 2 s | SN-2, SN-9, PREFERENCES *Custom sound*, ADR-0027 | Inicio (ADR-0018) | Sí: lo recibe decodificado. Elegirlo, leerlo y decodificarlo es de la app; tickwave no guarda nada (ADR-0028) | Sí |
+| `customAccentHz` | Tono del acento del sonido propio. El sonido se trata como C4 (`kC4Hz`, 261,63 Hz): a esa frecuencia suena como se grabó, sin tocarlo, y a otra sube o baja **sin cambiar su duración** (`pitchShift`, abajo; ADR-0027, [ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)) | Float, Hz (`ClickSound.hz`) | `kC4Hz` (261,6256): como se grabó | C1 – C7: 32,70 – 2 093,00 | SN-2, DATA-FORMAT §3 | Inicio (C2) | Sí | Sí |
+| `customBeatHz` | Tono del pulso del sonido propio, igual que `customAccentHz` | Float, Hz (`ClickSound.hz`) | `kC4Hz` | C1 – C7 | SN-2 | Inicio (C2) | Sí | Sí |
+| `customSubdivisionHz` | Tono de la subdivisión del sonido propio, igual que `customAccentHz` | Float, Hz (`ClickSound.hz`) | `kC4Hz` | C1 – C7 | SN-2 | Inicio (C2) | Sí | Sí |
+| `customAccentLengthMs` | Corte del acento del sonido propio, con un fundido lineal de `kCutFadeMs` (2 ms) que acaba en cero. `0` = sin cortar: suena entero, como en los sets. Una duración mayor que el sonido también lo deja entero. El tono no cambia la duración del sonido ([ADR-0029](../../docs/adr/0029-custom-sound-length-per-role-to-uncut.md), ADR-0030) | Float, ms (`ClickSound.lengthMs`) | `0`: sin cortar | `0`, o 5 – 2 000 | SN-2, DATA-FORMAT §3 | Inicio (C2) | Sí | Sí |
+| `customBeatLengthMs` | Corte del pulso del sonido propio, igual que `customAccentLengthMs` | Float, ms (`ClickSound.lengthMs`) | `0` | `0`, o 5 – 2 000 | SN-2 | Inicio (C2) | Sí | Sí |
+| `customSubdivisionLengthMs` | Corte de la subdivisión del sonido propio, igual que `customAccentLengthMs` | Float, ms (`ClickSound.lengthMs`) | `0` | `0`, o 5 – 2 000 | SN-2 | Inicio (C2) | Sí | Sí |
+| `clickGain[accent, beat, subdivision]` | Ganancia de cada tipo de sonido | Float, lineal (`ClickSound.gain`) | `1.0`; en el set por defecto, `1.0`, `0.7` y `0.45` (valores de tickwave; ningún documento los fija) | 0 – 1+ | DOMAIN §5 (campo `gain`), SN-3 | Inicio (va en el `SoundSet`, ADR-0018) | Sí | Sí: se aplica al mezclar, no al preparar, así que un cambio de ganancia no vuelve a preparar nada |
 | `attackMs` | Subida inicial del clic sintetizado. Desde ADR-0028 solo existe en el set por defecto: un sonido grabado empieza en su primer frame, el remuestreo no lo mueve y el cambio de tono lo mueve menos de 2 ms (0,38 ms medido, ADR-0030) | Float, ms | 1 (propio de tickwave) | ≥ 0 | EN-6 (primer clic íntegro) | Inicio | Solo en `defaultSoundSet()` | Sí (`attackMs`); no está en la documentación |
-| `masterVolume` | Volumen maestro: la ganancia final de cada bloque | Int, % | 100 | 0 – 150 | SN-4, DOMAIN §6, UI-SPEC §4.2 | Bloque, con una rampa corta (reglas, abajo) | Sí (ganancia maestra, ENGINE §5) | No (ver C10) |
-| `mixerFader[accent, beat, subdivision]` | Mezcla de cada tipo de sonido | Int, %, por sonido | 100 cada uno | 0 – 150 | SN-3, UI-SPEC §4.2 | Bloque | Sí | No (ver C10) |
-| `limiter` | Limitador suave: la salida nunca pasa de ±1,0 | Tope de salida, 1.0 | — | La salida nunca pasa de ±1,0 | ENGINE §5, TESTING §3 (150 % sin pasarse) | Bloque | Sí | No (ver C5) |
-| `pitchShift` | Cambio de tono de cada sonido **sin cambiar su duración**, con Signalsmith Stretch: bloques de 30 ms, uno nuevo cada 7,5 ms, y por encima de 8 kHz se trata como ruido, no como tono. Sale exactamente el mismo número de frames. A `kC4Hz` no se toca. Hacia arriba es exacto (±3 cents); hacia abajo, menos cuanto más grave queda: hasta 70 cents tres octavas abajo (ADR-0030) | Factor `hz / kC4Hz`, de 1/8 a 8 | — | C1 – C7 | ENGINE §5, ADR-0030 | Inicio: en `setSound()`, una vez, a la frecuencia del archivo | Sí (`shiftPitch`, §13.3) | Parcial: `shiftPitch` existe con sus tests, con el rango 200 – 4 000; `setSound()` no la usa todavía |
-| `sampleConversion` | Remuestreo de cada sonido, ya con su tono, a la frecuencia de la salida, con un sinc enventanado; si la salida es más lenta que el archivo, primero quita lo que se plegaría por encima del nuevo Nyquist. El primer frame sigue siendo el de la grabación | Factor `frecuencia del sonido / frecuencia de salida` (solo las frecuencias; el tono ya no entra, ADR-0030) | — | Cualquier frecuencia de archivo, hasta 192 kHz de salida | ENGINE §5, ADR-0026, ADR-0028 | Inicio: en `setSound()`, una vez | Sí (ADR-0028) | No |
-| `preview` | Clic de prueba: un sonido suelto, para oír lo que se ajusta (§5.1) | `{ sound: SoundSet, type: ClickType }` (ADR-0028) | Nada | Solo con el metrónomo parado | SN-2, SN-3, SN-6, UI-SPEC §4.1, §4.2, §4.4, ADR-0023 | Inmediato | Sí | No (C19) |
+| `masterVolume` | Volumen maestro: la ganancia final de cada bloque | Int, % | 100 | 0 – 150 | SN-4, DOMAIN §6, UI-SPEC §4.2 | Bloque, con una rampa corta (reglas, abajo) | Sí (ganancia maestra, ENGINE §5) | Sí (`setMasterVolume`) |
+| `mixerFader[accent, beat, subdivision]` | Mezcla de cada tipo de sonido | Int, %, por sonido | 100 cada uno | 0 – 150 | SN-3, UI-SPEC §4.2 | Bloque, con la misma rampa | Sí | Sí (`setMixerFader`); se aplica también a los clics de la cuenta atrás (C7) |
+| `limiter` | Limitador suave: la salida nunca pasa de ±1,0 | Tope de salida, 1.0 | — | La salida nunca pasa de ±1,0 | ENGINE §5, TESTING §3 (150 % sin pasarse) | Bloque | Sí | Sí: hasta 0,9 (`kLimiterKnee`) la deja como está; por encima, la curva con una tanh hacia 1,0, sin pasarlo nunca. Un NaN sale como 0 |
+| `pitchShift` | Cambio de tono de cada sonido **sin cambiar su duración**, con Signalsmith Stretch: bloques de 30 ms, uno nuevo cada 7,5 ms, y por encima de 8 kHz se trata como ruido, no como tono. Sale exactamente el mismo número de frames. A `kC4Hz` no se toca. Hacia arriba es exacto (±3 cents); hacia abajo, menos cuanto más grave queda: hasta 70 cents tres octavas abajo (ADR-0030) | Factor `hz / kC4Hz`, de 1/8 a 8 | — | C1 – C7 | ENGINE §5, ADR-0030 | Inicio: en `setSound()`, una vez, a la frecuencia del archivo | Sí (`shiftPitch`, §13.3) | Sí |
+| `sampleConversion` | Remuestreo de cada sonido, ya con su tono, a la frecuencia de la salida, con un sinc enventanado; si la salida es más lenta que el archivo, primero quita lo que se plegaría por encima del nuevo Nyquist. El primer frame sigue siendo el de la grabación | Factor `frecuencia del sonido / frecuencia de salida` (solo las frecuencias; el tono ya no entra, ADR-0030) | — | Cualquier frecuencia de archivo, hasta 192 kHz de salida | ENGINE §5, ADR-0026, ADR-0028 | Inicio: en `setSound()`, una vez | Sí (ADR-0028) | Sí: un sinc con ventana de Kaiser, 64 cruces por cero de la frecuencia más baja a cada lado; lo que se plegaría sale por debajo de −80 dB (−98 dB medido) |
+| `preview` | Clic de prueba: un sonido suelto, para oír lo que se ajusta (§5.1) | `{ sound: SoundSet, type: ClickType }` (ADR-0028) | Nada | Solo con el metrónomo parado | SN-2, SN-3, SN-6, UI-SPEC §4.1, §4.2, §4.4, ADR-0023 | Inmediato | Sí | Sí (`preview`, `previewSet`) |
 
 Reglas:
 
@@ -249,7 +255,8 @@ Reglas:
   las marcas siguen y el render tiene qué seguir (ADR-0021). El modo *Vibration only*
   (PREFERENCES *Vibration*) usa el mismo silencio.
 - Un cambio de `masterVolume` no salta de golpe: la ganancia va hacia el valor nuevo en una rampa
-  de unos milisegundos, para que un cambio en mitad de un clic no se oiga como un chasquido. Es lo
+  de 5 ms (`kGainRampMs`), para que un cambio en mitad de un clic no se oiga como un chasquido; la
+  de un fader también. Si no suena nada, el valor nuevo se toma de golpe. Es lo
   mismo que hace `attackMs` al principio de cada clic. La rampa solo cambia la amplitud: no mueve
   ningún clic.
 
@@ -335,7 +342,7 @@ Reglas:
   sonido entero con `fitLength` (§13.3): los primeros 12 ms tal cual, el resto comprimido en el
   tiempo con Signalsmith Stretch, o cortado por debajo de 32 ms, y un fundido final. La Clave,
   362 ms: 362, 181, 91, 45, 23, 11, 6 y 3 ms. Todas juntas ocupan como mucho el doble del sonido
-  entero, en RAM. **Hecho** sobre el clic sintetizado.
+  entero, en RAM.
 - **Se prepara antes de Play, nunca al pulsarlo.** La app llama a `setSound()` al arrancar, con las
   preferencias guardadas, y en cuanto cambia un sonido, un tono o una duración, en el hilo de carga.
   `setSound()` puede ejecutarse en cualquier hilo menos el de audio, también a la vez que `play()`:
@@ -351,10 +358,11 @@ Reglas:
   corte, la frecuencia de la salida) y de `kPrepareVersion`, que tickwave sube cuando el mismo
   sonido saldría distinto; y con un CRC-32 de los bytes. Si algo no coincide, prepara como
   `setSound(set)` y devuelve `false`, y la app guarda los nuevos. Unos bytes malos nunca lanzan.
-  **No existe todavía.**
 - **`render()` nunca toca un `shared_ptr`.** Lee solo los arrays de floats ya preparados. Los
   `shared_ptr` se copian y se sueltan fuera del hilo de audio, y el sonido viejo se libera en
   `play()` o en `preview()` después del cambio: el bucle de render no libera nada (R2, §16).
+- **Las ganancias no son parte de la preparación**: se aplican al mezclar, así que un cambio solo
+  de ganancia toma los mismos bytes y no vuelve a preparar nada.
 - **Sin `setSound()`, suena el set por defecto**: tres clics sintetizados en el código (1 500,
   1 000 y 750 Hz, 30 ms, subida de 1 ms, ganancias 1,0, 0,7 y 0,45), preparados al crear el
   `Metronome`. Así los tests en el ordenador
@@ -369,7 +377,7 @@ Reglas:
 |---|---|---|---|---|---|---|---|---|
 | `oneChannel` | Suena un clic cada vez: uno nuevo para el que sonaba. Los sonidos de un mismo clic (`abc`) suenan juntos. No hay robo de voces: ningún clic se pierde. Un `s` o un clic que calla *Mute bars/beats* no para nada | Fijo | — | — | ENGINE §5, TESTING §3, ADR-0037 | Clic | Sí | Sí |
 | `clickVersion` | Versión que suena de cada sonido de un clic: la más larga que termina antes del siguiente clic que suena, con el tempo y el ritmo que tendrá; si ninguna, la más corta. Un clic que calla *Mute bars/beats* cuenta, porque aún no se sabe. Si el siguiente llega antes (un cambio posterior, `At::Now`), el que sonaba se apaga en `kCutFadeMs` | Índice de versión | — | 0 (entera) a la más corta | ADR-0037 | Clic | Sí | Sí |
-| `clickLength` | Longitud de un clic en frames, derivada | Frames | La de su versión (`clickVersion`): la 0 es el sonido preparado, tras el cambio de tono (que no la cambia) y el remuestreo, y cortado en su `lengthMs` si no es 0 | Derivado | ENGINE §5, ADR-0028, ADR-0037 | Clic | Sí | Parcial: hoy la versión 0 es `lengthMs × sampleRate` del clic sintetizado |
+| `clickLength` | Longitud de un clic en frames, derivada | Frames | La de su versión (`clickVersion`): la 0 es el sonido preparado, tras el cambio de tono (que no la cambia) y el remuestreo, y cortado en su `lengthMs` si no es 0 | Derivado | ENGINE §5, ADR-0028, ADR-0037 | Clic | Sí | Sí |
 | `sumOfSimultaneousSounds` | Suma de los sonidos que coinciden en un clic; puede pasar de 1,0 | Suma sin límite | — | Puede pasar de 1,0; el `limiter` la deja en ±1,0 (§5) | DOMAIN §5.2, TESTING §3 | Bloque | Sí | Sí (suma sin límite; falta el limitador) |
 
 ---
@@ -508,19 +516,23 @@ del motor.
 
 | Propiedad | Descripción | Tipo | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
-| `scheduledTempo` | Paso programado: un tempo base que empieza a sonar en un pulso concreto. Lo pone `setTempoAt` (§13.1) | `{ tempo: Long micro-BPM, beat: Long }`, o nada | Nada | `tempo`: 1 – 900 BPM; `beat`: pulso absoluto desde el compás 1 (`tick ÷ kTicksPerBeat`, como en las marcas), posterior al que suena | ST-1 a ST-4, ENGINE §9 | En el primer clic del pulso `beat` | Sí | No |
+| `scheduledTempo` | Paso programado: un tempo base que empieza a sonar en un pulso concreto. Lo pone `setTempoAt` (§13.1) | `{ tempo: Long micro-BPM, beat: Long }`, o nada | Nada | `tempo`: 1 – 900 BPM; `beat`: pulso absoluto desde el compás 1 (`tick ÷ kTicksPerBeat`, como en las marcas), posterior al que suena | ST-1 a ST-4, ENGINE §9 | En el primer clic del pulso `beat` | Sí | Sí (`setTempoAt`) |
 
 Reglas del motor:
 
 - Solo hay un paso pendiente: un `setTempoAt` nuevo sustituye al anterior. `cancelTempoAt()` lo
   borra.
 - El paso cambia el tempo base, como `setTempo()`: lo que suena es `tempoAfterPercent` (§3).
-- Al aplicarse, escribe su marca (§10), con el tempo nuevo en `microBpm`.
+- Su clic sale a la nueva distancia desde el clic anterior, como con un `setTempo()` (§3).
+- Al aplicarse, escribe su marca (§10), con el tempo nuevo en `microBpm`; también cuando ese tempo
+  es el que ya sonaba, porque la app espera esa marca para programar el paso siguiente.
 - Un `setTempo()` a mano no borra el paso pendiente: la app lo vuelve a programar desde el tempo
   nuevo (§9.2).
 - Si un `setTempo()` a mano y el paso caen en el mismo clic, gana el del usuario y el paso se
   descarta; la app programa el del ciclo siguiente.
-- En pausa, el paso pendiente se conserva: el pulso no avanza. `play()` y `stop()` lo borran.
+- En pausa, el paso pendiente se conserva: el pulso no avanza. `play()` y `stop()` lo borran, y
+  también un preset que empieza dentro de la sesión (§7.1), cuyos pulsos cuentan desde su compás 1.
+- Parado, `setTempoAt` devuelve `false`: no hay sesión en la que esté el pulso.
 
 ### 9.2 Speed trainer: la parte de la app
 
@@ -677,8 +689,7 @@ lee el objeto dice qué convierte en qué (`ticksToFrames`).
 ### 13.1 `Metronome`
 
 Se crea sin argumentos, con 120 BPM, el ritmo `[a, b, b, b]` y el sonido por defecto, y no se
-puede copiar. El `ClickLibrary` lo prepara `setSound()` y `play()` lo pone en uso (ADR-0028); hoy
-aún lo crea `play()`.
+puede copiar. El `ClickLibrary` lo prepara `setSound()` y `play()` lo pone en uso (ADR-0028).
 
 **Ajustes**
 
@@ -687,13 +698,15 @@ aún lo crea `play()`.
 | `setTempo(int64)` | `tempo` (§3), en micro-BPM: `setTempo(bpm(78))`, o `setTempo(123300000)` para 123,3 BPM | Devuelve `false` y no cambia nada |
 | `setTempoPercent(int)` | `tempoPercent` (§3) | Devuelve `false` y no cambia nada |
 | `setPattern(Pattern)` | `pattern` (§4). Copia el ritmo | No lo hay: el ritmo ya lo validó `Pattern::parse` (§13.2) |
-| `setSound(SoundSet)` | El sonido (§5, §5.2). Lo prepara ya (tono, frecuencia, corte y todas sus duraciones, ADR-0037) y suena en el siguiente `play()`. Se puede llamar desde el hilo de carga, también a la vez que `play()` (§13.4). **Hoy recibe un `ClickConfig`** y lo prepara en el hilo de control | Lanza `std::invalid_argument` y no cambia nada (§13.3) |
-| `setSound(SoundSet, span<const uint8_t> guardado)` | Como `setSound(SoundSet)`, pero usa `guardado`, los bytes de un `savePrepared()` anterior, si salieron de ese mismo sonido y están enteros, sin preparar nada, y devuelve `true`. Si no, prepara y devuelve `false` (§5.2, [ADR-0038](../../docs/adr/0038-prepared-sound-kept-between-launches.md)). **No existe todavía** | Lanza `std::invalid_argument` si el sonido no es válido, como `setSound()`. Unos bytes malos no lanzan: devuelve `false` |
-| `savePrepared()` | `std::vector<uint8_t>`: el último sonido que preparó `setSound()`, con todas sus duraciones, para que la app lo guarde (§5.2, [ADR-0038](../../docs/adr/0038-prepared-sound-kept-between-launches.md)). **No existe todavía** | No tiene valores |
+| `setSound(SoundSet)` | El sonido (§5, §5.2). Lo prepara ya (tono, frecuencia, corte y todas sus duraciones, ADR-0037) y suena en el siguiente `play()`. Se puede llamar desde el hilo de carga, también a la vez que `play()` (§13.4) | Lanza `std::invalid_argument` y no cambia nada (§13.3) |
+| `setSound(SoundSet, span<const uint8_t> guardado)` | Como `setSound(SoundSet)`, pero usa `guardado`, los bytes de un `savePrepared()` anterior, si salieron de ese mismo sonido y están enteros, sin preparar nada, y devuelve `true`. Si no, prepara y devuelve `false` (§5.2, [ADR-0038](../../docs/adr/0038-prepared-sound-kept-between-launches.md)) | Lanza `std::invalid_argument` si el sonido no es válido, como `setSound()`. Unos bytes malos no lanzan: devuelve `false` |
+| `savePrepared()` | `std::vector<uint8_t>`: el último sonido que preparó `setSound()`, con todas sus duraciones, para que la app lo guarde (§5.2, [ADR-0038](../../docs/adr/0038-prepared-sound-kept-between-launches.md)) | No tiene valores |
 | `setCountIn(CountInUnit, int)` | `countIn` (§7): la unidad (`CountInUnit::Bars` o `Beats`) y la longitud. La enciende | Devuelve `false` y no cambia nada |
 | `setCountIn(bool)` | `countIn.enabled` (§7). La apaga o la enciende sin cambiar la unidad ni la longitud | — |
-| `setTempoAt(int64 tempo, int64 beat)` | `scheduledTempo` (§9.1). **No existe todavía** | Devuelve `false` y no cambia nada si el tempo está fuera de rango o el pulso ya pasó |
-| `cancelTempoAt()` | Borra `scheduledTempo` (§9.1). **No existe todavía** | — |
+| `setTempoAt(int64 tempo, int64 beat)` | `scheduledTempo` (§9.1) | Devuelve `false` y no cambia nada si el tempo está fuera de rango, no está sonando ni en pausa, o el pulso ya se alcanzó |
+| `cancelTempoAt()` | Borra `scheduledTempo` (§9.1) | — |
+| `setMasterVolume(int)` | `masterVolume` (§5), 0 – 150 | Devuelve `false` y no cambia nada |
+| `setMixerFader(ClickType, int)` | `mixerFader` de ese tipo de clic (§5), 0 – 150 | Devuelve `false` y no cambia nada |
 | `setTimer(const Timer&)` | `timer` (§8). Se aplica en el siguiente `play()` | Devuelve `false` y no cambia nada si `bars` no está entre 1 y 9999 o `seconds` entre 0 y 5999 |
 | `setMute(const MuteSpec&)` | Mute bars/beats entero (§9.3): `enabled`, `regularBars`, `randomBars`, `randomBeats` y `seed`. Sustituye todo: lo que no se rellena vuelve a su valor por defecto, así que la app manda siempre su copia completa | Devuelve `false` y no cambia nada si N o M no está entre 1 y 99, un porcentaje no está entre 5 y 95 o no es múltiplo de 5, o `increaseOverSeconds` no es 0, 30, 60, 120 o 300 |
 
@@ -716,7 +729,9 @@ estar sonando todavía.
 | `getTempoPercent()` | `int`: el porcentaje pedido |
 | `getTempoAfterPercent()` | `int64`, en micro-BPM: el tempo con el porcentaje (§3) |
 | `getPattern()` | `const Pattern&` |
-| `getSound()` | `const SoundSet&`: el último pedido. Hoy, `const ClickConfig&` |
+| `getSound()` | `SoundSet`: el último que preparó `setSound()`. Una copia, porque `setSound()` puede cambiarlo desde otro hilo |
+| `getMasterVolume()` | `int`: el volumen maestro pedido |
+| `getMixerFader(ClickType)` | `int`: el fader de ese tipo de clic pedido |
 | `getMuteSeed()` | `std::optional<uint64_t>`: la semilla de Mute bars/beats en uso, la dada o la generada, también después de `stop()`; vacía antes del primer `play()`, porque 0 es una semilla válida (§9.3) |
 | `marks(Mark*, size_t max)` | `size_t`: copia en el array las marcas más nuevas, como mucho `max` y `kMaxMarks`, de la más antigua a la más nueva, y devuelve cuántas (§10). Desde cualquier hilo; cada marca copiada está entera |
 
@@ -727,25 +742,25 @@ estar sonando todavía.
 | `play()` | Pone en uso el sonido que preparó `setSound()` y empieza desde el primer pulso, o desde la cuenta atrás si está encendida. Siempre desde el principio, también en pausa | EN-6 | Inmediato |
 | `pause()` | Congela la posición: los clics que sonaban terminan y no suena nada nuevo. No hace nada si está parado | EN-7, TM-6 | Inmediato; la pausa no hace avanzar el temporizador |
 | `resume()` | Sigue desde donde quedó la pausa, sin añadir cuenta atrás. No hace nada si no está en pausa | EN-7, TM-6 | Inmediato |
-| `stop()` | Termina la sesión: descarta el preset pendiente y los clics que aún suenan, y escribe una marca `Ended`. Silencio hasta el siguiente `play()` | — | Inmediato |
+| `stop()` | Termina la sesión: descarta el preset pendiente, el paso de tempo y los clics que aún suenan, y escribe una marca `Ended`. Silencio hasta el siguiente `play()` | — | Inmediato |
 | `isRunning()` | `true` entre `play()` y `stop()` o el final del temporizador, también en pausa | — | Lectura |
 | `isPaused()` | `true` entre `pause()` y `resume()`, `play()` o `stop()` | — | Lectura |
 
 Las reglas de la pausa y de la cuenta atrás están en §7.
 
-**Escucha previa** (§5.1, ADR-0023). **No existen todavía.**
+**Escucha previa** (§5.1, ADR-0023)
 
 | Método | Qué hace | Con un valor inválido |
 |---|---|---|
 | `preview(SoundSet, ClickType)` | Con el metrónomo parado, hace sonar una vez el sonido `type` de ese `SoundSet`, ya, preparado como en `setSound()`. No cambia `getSound()`. Es seguro mientras `render()` se ejecuta: si está mezclando, espera como mucho un bloque (§5.1) | Devuelve `false` y no hace nada si no está parado o si el sonido no es válido (los mismos casos en que `setSound()` lanza) |
 | `previewSet(SoundSet)` | Como `preview`, pero hace sonar el acento, el pulso y la subdivisión, en ese orden, con 250 ms entre uno y otro (ADR-0023) | Igual que `preview` |
-| `isPreviewing()` | `true` mientras al clic de prueba le quedan muestras por escribir | — |
+| `isPreviewing()` | `true` mientras al clic de prueba le quedan muestras por escribir. Desde cualquier hilo | — |
 
 **Audio**
 
 | Método | Qué hace |
 |---|---|
-| `render(float* dst, size_t frames)` | Hilo de audio. Sobrescribe `dst` con `frames` muestras mono. Acepta bloques de cualquier tamaño. Silencio si está parado |
+| `render(float* dst, size_t frames)` | Hilo de audio. Sobrescribe `dst` con `frames` muestras mono: los clics de la sesión y los de la escucha previa, con los faders, el volumen maestro y el limitador. Acepta bloques de cualquier tamaño. Silencio si está parado y sin escucha previa |
 | `ticksToFrames(ticks, microBpm, sampleRate)` | Estática. Frame de una posición `ticks` después del punto de referencia, redondeado hacia abajo y exacto (§1, *Precisión*) |
 
 ### 13.2 `Pattern`
@@ -768,9 +783,8 @@ Decidido en [ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md), c
 cada sonido de [ADR-0029](../../docs/adr/0029-custom-sound-length-per-role-to-uncut.md), el tono y
 los rangos de [ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md) y `load()`
 de [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md). `SoundSet`, `ClickSound` y
-`load()` **no existen todavía**; `DecodedSound` y `shiftPitch` sí. Hoy `setSound()` recibe un `ClickConfig` con los parámetros de un tono sintetizado
-(`sampleRate`, `accentHz`, `beatHz`, `subdivisionHz`, las tres ganancias, `lengthMs` y
-`attackMs`), y `ClickLibrary` sintetiza los tres clics a partir de él. `ClickConfig` desaparece.
+`defaultSoundSet` están en `tickwave/SoundSet.hpp`. `ClickConfig`, los parámetros de un tono
+sintetizado que recibía antes `setSound()`, ya no existe.
 
 **`SoundSet`** es el sonido: lo que reciben `setSound()`, `preview()` y `previewSet()`.
 
@@ -797,9 +811,9 @@ propia cabecera del núcleo, `tickwave/DecodedSound.hpp`, para que el núcleo lo
 depender de `tickwave_ogg`. **Existe**; `OggDecoder.hpp` la incluye.
 
 **Constantes** (`tickwave/PitchShift.hpp` las de tono): `kC4Hz` = 261,6256;
-`kMinPitchHz` / `kMaxPitchHz` = `kC4Hz / 8` / `kC4Hz * 8` (C1 / C7, 32,70 / 2 093,00; hoy, en el
-código, todavía 200 / 4 000); `kMinLengthMs` / `kMaxLengthMs` = 5 / 2 000 (el sonido más largo
-admitido, ADR-0027); `kCutFadeMs` = 2.
+`kMinPitchHz` / `kMaxPitchHz` = `kC4Hz / 8` / `kC4Hz * 8` (C1 / C7, 32,70 / 2 093,00). En
+`tickwave/SoundSet.hpp`: `kMinLengthMs` / `kMaxLengthMs` = 5 / 2 000 (el sonido más largo
+admitido, ADR-0027); `kCutFadeMs` = 2; `kMinSampleRate` / `kMaxSampleRate` = 1 / 192 000; `kPrepareVersion`.
 
 - `setSound()` lanza `std::invalid_argument`, y `preview()` y `previewSet()` devuelven `false`,
   si la frecuencia de salida no está entre 1 y 192 000, si un `sample` es nulo, está vacío o no
@@ -809,21 +823,27 @@ admitido, ADR-0027); `kCutFadeMs` = 2.
 - `defaultSoundSet(sampleRate)` da el set por defecto: tres clics sintetizados (§5.2).
 
 **`ClickLibrary`** tiene los tres sonidos preparados. Lo crea el `Metronome`; no cambia después de
-construirse, así que se puede leer desde cualquier hilo.
+construirse, así que se puede leer desde cualquier hilo. La ganancia de cada sonido no está en sus
+muestras: la aplican las funciones de mezcla.
 
 | Método | Qué hace |
 |---|---|
-| `ClickLibrary(SoundSet)` | Prepara los tres sonidos: tono, remuestreo y corte, y cada uno en todas sus duraciones (§5.2, ADR-0037). `versionFor(tipo, hueco)` da la más larga que cabe en `hueco` frames, `getVersionCount`, `getSamples(tipo, versión)` y `getLength(tipo, versión)` cada una, y `mixClick(…, versión, corte)` la mezcla, apagándola desde `corte`. Lanza `std::invalid_argument` si el sonido no es válido. Hoy, `ClickLibrary(ClickConfig)`, que sintetiza |
+| `ClickLibrary(SoundSet)` | Prepara los tres sonidos: tono, remuestreo y corte, y cada uno en todas sus duraciones (§5.2, ADR-0037). `versionFor(tipo, hueco)` da la más larga que cabe en `hueco` frames, `getVersionCount`, `getSamples(tipo, versión)` y `getLength(tipo, versión)` cada una, y `mixClick(…, versión, corte)` la mezcla, apagándola desde `corte`. Lanza `std::invalid_argument` si el sonido no es válido |
+| `ClickLibrary(SoundSet, {librerías})` | Igual, tomando de esas librerías lo que no hay que volver a hacer (ADR-0031 punto 3): un sonido con la misma muestra, tono, corte y frecuencia se comparte; uno con la misma muestra, tono y frecuencia solo se vuelve a cortar. La misma muestra, tono y corte en dos tipos se prepara una vez. `setSound()` y `preview()` le pasan lo último que preparó cada uno |
+| `restore(SoundSet, bytes)` | Estática. La librería que dio `save()`, si los bytes coinciden con el `SoundSet` en todas las comprobaciones de §5.2; si no, `nullptr`. Nunca lanza por unos bytes malos, y no reserva nada mayor que lo que contienen |
+| `save()` | Los bytes de todas las duraciones de los tres sonidos (§5.2): `TWPS`, el formato (1), la huella, la frecuencia de la salida, las duraciones y muestras de cada sonido, en little-endian, y un CRC-32 |
+| `getGain(ClickType)` | La ganancia que da el `SoundSet` a ese sonido |
 | `getSamples(ClickType)` | PCM mono de ese clic (`Accent`, `Beat` o `Subdivision`), ya preparado |
 | `getLength(ClickType)` | Número de muestras de ese clic |
 | `getSampleRate()` | Frecuencia de salida |
-| `mixInto(dst, dstFrames, dstOffset, type, gain)` | Suma el clic en `dst` desde `dstOffset`. Recorta lo que se salga del bloque |
+| `mixInto(dst, dstFrames, dstOffset, type, gain)` | Suma el clic en `dst` desde `dstOffset`, con la ganancia de su sonido y por `gain`. Recorta lo que se salga del bloque |
 | `mixClick(dst, dstFrames, clickStart, type, gain)` | Igual, pero `clickStart` puede ser negativo (el clic empezó antes del bloque) |
+| `mixClick(…, versión, corte, GainRamp)` | Igual, con una ganancia que va en línea recta a lo largo del bloque: la rampa de los faders |
 
 Las funciones de mezcla **suman** el clic en el buffer: no reemplazan lo que hubiera.
 
 **`shiftPitch`** (núcleo, `tickwave/PitchShift.hpp`, [ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)).
-**Existe**, con sus tests (`tests/PitchShiftTest.cpp`), todavía con el rango 200 – 4 000 Hz.
+**Existe**, con sus tests (`tests/PitchShiftTest.cpp`).
 Signalsmith Stretch está copiado tal cual en `third_party/signalsmith/` (tres cabeceras, MIT, con
 su commit y su SHA-256 en el README de esa carpeta) y solo lo incluyen `src/PitchShift.cpp` y
 `src/FitLength.cpp`.
@@ -840,33 +860,33 @@ su commit y su SHA-256 en el README de esa carpeta) y solo lo incluyen `src/Pitc
 | `fitLength(sound, frames)` | Devuelve el sonido con `frames` de duración, sin cambiar su tono. Si ya es así de corto, sin tocar. Si no, deja los primeros 12 ms como se grabaron y comprime el resto en el tiempo con Signalsmith Stretch (bloques de 30 ms), unido con un fundido cruzado de 3 ms a la misma intensidad; por debajo de 32 ms, lo corta. Termina con un fundido de hasta 4 ms, en 0. Reserva memoria y tarda unos milisegundos: se llama al cargar, nunca en el hilo de audio. Lanza `std::invalid_argument` si el sonido está vacío o no tiene frecuencia, o `frames` es 0 |
 
 **`decodeOgg`** y **`load`** (librería opcional `tickwave_ogg`, [ADR-0026](../../docs/adr/0026-sound-sets-ogg-vorbis.md), [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md)).
-`decodeOgg` **existe** con dos argumentos, `decodeOgg(data, size)`, que solo acepta mono, con sus
-tests (`tests/OggDecoderTest.cpp`). El tercero, `channels`, es de ADR-0028, y `load()` de ADR-0031;
-no existen todavía.
+Las dos **existen**, con sus tests (`tests/OggDecoderTest.cpp`); `channels` es de ADR-0028 y
+`load()` de ADR-0031.
 
 | Función | Qué hace |
 |---|---|
 | `load(path)` | Lee un archivo del disco y hace lo mismo que `load(data, size)`. Para los tests y para usar tickwave en un ordenador. Lanza también si la ruta no se puede leer |
 | `load(data, size)` | Decodifica unos bytes ya leídos, convierte a mono un archivo estéreo (`Channels::MixDown`) y devuelve un `shared_ptr<const DecodedSound>`, listo para `.sample`. En Android, con los bytes que la app lee del APK o de `filesDir/sounds/`. Lanza donde lanza `decodeOgg` |
-| `decodeOgg(data, size, channels = Channels::MonoOnly)` | Decodifica un archivo Ogg Vorbis entero que ya está en memoria. Se llama al cargar, nunca en el hilo de audio. Devuelve un `DecodedSound` a la frecuencia del archivo. Lanza `std::invalid_argument` si no es Ogg Vorbis, si está cortado en las cabeceras o si no da muestras. Un archivo cortado dentro del audio no se detecta: se decodifica hasta donde llega, y lo detecta la prueba de los sonidos al comparar la longitud (TESTING §3). Con `MonoOnly` rechaza un archivo estéreo; con `Channels::MixDown` lo convierte a mono con la media de los dos canales (ADR-0028, **no existe todavía**). Más de dos canales se rechaza siempre |
+| `decodeOgg(data, size, channels = Channels::MonoOnly)` | Decodifica un archivo Ogg Vorbis entero que ya está en memoria. Se llama al cargar, nunca en el hilo de audio. Devuelve un `DecodedSound` a la frecuencia del archivo. Lanza `std::invalid_argument` si no es Ogg Vorbis, si está cortado en las cabeceras o si no da muestras. Un archivo cortado dentro del audio no se detecta: se decodifica hasta donde llega, y lo detecta la prueba de los sonidos al comparar la longitud (TESTING §3). Con `MonoOnly` rechaza un archivo estéreo; con `Channels::MixDown` lo convierte a mono con la media de los dos canales (ADR-0028). Más de dos canales se rechaza siempre |
 
 ### 13.4 Hilos
 
 | Quién llama | Métodos |
 |---|---|
-| Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `setTimer`, `setMute`, `startPreset`, `cancelPending`, `play`, `pause`, `resume`, `stop`, `preview` (cuando exista) y las lecturas |
+| Hilo de control (UI) | `setTempo`, `setTempoPercent`, `setPattern`, `setCountIn`, `setTimer`, `setMute`, `setTempoAt`, `cancelTempoAt`, `setMasterVolume`, `setMixerFader`, `startPreset`, `cancelPending`, `play`, `pause`, `resume`, `stop`, `preview`, `previewSet` y las lecturas |
 | Hilo de carga (IO), o cualquier otro que no sea el de audio | `setSound` ([ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md)) y `savePrepared` ([ADR-0038](../../docs/adr/0038-prepared-sound-kept-between-launches.md)), y las funciones `load`, `decodeOgg` y `shiftPitch` |
 | Hilo de audio: el de la salida, que en Android es el callback de Oboe ([ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) | `render` |
-| Cualquier hilo | `marks` |
+| Cualquier hilo | `marks`, `isPreviewing` |
 
-- Todos los ajustes, `startPreset`, `cancelPending`, `pause` y `resume` son seguros mientras suena.
+- Todos los ajustes, `setTempoAt`, `cancelTempoAt`, `startPreset`, `cancelPending`, `pause` y
+  `resume` son seguros mientras suena.
 - La semilla de Mute bars/beats se genera en `play()`, en el hilo de control: `std::random_device`
   puede tardar, y el hilo de audio no puede esperar.
 - **`setSound()` puede ejecutarse a la vez que `play()`** (ADR-0031). Prepara el sonido sin tocar
   lo que leen `play()` y `render()`, y lo entrega al terminar, con un bloqueo que solo comparten
   `setSound()`, `preview()` y `play()`, nunca `render()`. `play()` usa el último sonido preparado
   del todo. Dos `setSound()` a la vez se ejecutan uno tras otro, y gana el último.
-- `preview` (cuando exista) es seguro aunque `render()` se esté ejecutando: espera como mucho un
+- `preview` y `previewSet` son seguros aunque `render()` se esté ejecutando: esperan como mucho un
   bloque a que `render()` suelte el sonido de prueba (§5.1).
 - **`play()` y `stop()` no pueden ejecutarse a la vez que `render()`.** Si la UI los llama
   directamente, hay que enviarlos al hilo de audio.
@@ -875,7 +895,8 @@ no existen todavía.
   índice atómico (ADR-0020): si el hilo de control está escribiendo justo el hueco que lee,
   `render` se queda con lo que tenía y lo toma en el bloque siguiente (C14). La única reserva, el
   `ClickLibrary` con todas sus duraciones, ocurre en `setSound()` y en `preview()`, fuera del hilo
-  de audio. Hoy `setSound()` es del hilo de control: el bloqueo de ADR-0031 aún no existe. `render` nunca copia ni suelta un `shared_ptr` (§5.2).
+  de audio. `render` nunca copia ni suelta un `shared_ptr` (§5.2). El volumen maestro y los faders
+  le llegan en una tercera copia, de la misma forma.
 
 ### 13.5 Ejemplo
 
@@ -918,10 +939,10 @@ const std::size_t n = met.marks(marcas, tickwave::Metronome::kMaxMarks);   // de
 | Requisito | Propiedades | En tickwave | Implementado |
 |---|---|---|---|
 | EN-1 Escalonamiento exacto, sin deriva | `kTicksPerBeat`, `ticksToFrames`, `tempo` | Sí | Sí |
-| EN-2 Latencia baja en la salida | `sampleRate`: el motor escribe a la frecuencia nativa. El búfer y el callback de Oboe son de la salida (§2, [ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) | Solo `sampleRate`; el búfer y la latencia son de la salida | Parcial: `sampleRate` llega en `ClickConfig` (con ADR-0028, en `SoundSet`), no de la salida, que no existe |
-| EN-3 Motor en C++, sin asignaciones en el bucle | Reglas de `render` (en tickwave, sin reserva) | Sí | Parcial: motor en C++20 (ADR-0016) y `render` sin reserva, pero no hay test de asignaciones (TESTING §3) |
+| EN-2 Latencia baja en la salida | `sampleRate`: el motor escribe a la frecuencia nativa. El búfer y el callback de Oboe son de la salida (§2, [ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) | Solo `sampleRate`; el búfer y la latencia son de la salida | Sí: `sampleRate` llega en el `SoundSet`; la salida no es de tickwave |
+| EN-3 Motor en C++, sin asignaciones en el bucle | Reglas de `render` (en tickwave, sin reserva) | Sí | Sí: motor en C++20 (ADR-0016) y `render` sin reserva, con su test: 10 000 bloques con todo lo que puede cambiar, 0 reservas (`tests/AllocationTest.cpp`) |
 | EN-4 Cambios en vivo sin parar ni perder fase (sin el sonido) | `tempo`, `pattern` (C1); el sonido en el siguiente start (ADR-0018) | Sí | Sí: tempo y ritmo |
-| EN-6 Primer pulso íntegro | Arranque al primer frame; un sonido grabado empieza en su primer frame, el remuestreo no lo mueve (ADR-0028) y el cambio de tono lo mueve menos de 2 ms (ADR-0030); el sonido se prepara antes de `play()` (ADR-0031); `attackMs` en el set por defecto | Sí | Parcial: sí con el clic sintetizado; falta el remuestreo |
+| EN-6 Primer pulso íntegro | Arranque al primer frame; un sonido grabado empieza en su primer frame, el remuestreo no lo mueve (ADR-0028) y el cambio de tono lo mueve menos de 2 ms (ADR-0030); el sonido se prepara antes de `play()` (ADR-0031); `attackMs` en el set por defecto | Sí | Sí |
 | EN-7 Pausa sin doble disparo | `pause()` (§13.1), `timerExpiryFrame` | Sí | Sí |
 | TP-1 Rango de tempo | `tempo` (1 – 900 BPM). El tope de la preferencia Max BPM lo aplica la app antes de llamar a `setTempo()` | Sí: el rango 1–900. Max BPM es de la app | Sí |
 | TP-6 y TP-7 Tap tempo y tap-to-start | `tempo` (`setTempo()`), `play()` | No: la app calcula el tempo de los toques y llama al motor (§11) | — |
@@ -934,15 +955,15 @@ const std::size_t n = met.marks(marcas, tickwave::Metronome::kMaxMarks);   // de
 | MO-3 Rejilla avanzada | `soundsOfClick`, `pattern` | Sí | Sí (ADR-0019) |
 | MO-4 Generador de polirritmias | `polyrhythmSpec` (en la app) | No: es de la app | — |
 | Lo que se ve: VI-1 a VI-4, EN-5, TM-3, TM-8, TM-9, y en pantalla TM-4 y TM-5 | Las marcas (§10). Lo demás es del render | Solo las marcas; lo demás es del render | Sí: las marcas |
-| VI-5 Modo silencioso | `masterVolume` a 0, que pone la app (§5). `render()` sigue escribiendo frames, así que el render tiene qué seguir | Sí: `masterVolume`. El silencio es de la app | No (C10) |
-| SN-1 Sets de sonido | `soundSet`, `sampleConversion`; el `SoundSet` (§5.2) | Sí: recibe los sonidos decodificados. Los archivos los lee la app (ADR-0028) | No |
-| SN-2 Sonido propio | `customSound`, `customAccentHz`, `customBeatHz`, `customSubdivisionHz`, `customAccentLengthMs`, `customBeatLengthMs`, `customSubdivisionLengthMs`, `pitchShift`, `sampleConversion`; el clic de prueba, con `preview` (§5.1) | Sí | Parcial: `shiftPitch` existe; el resto todavía es un tono sintetizado (ADR-0027 a ADR-0031) |
-| SN-9 Mis sonidos | `decodeOgg` con `Channels::MixDown` (§13.3). Los archivos, la lista y los límites (Ogg Vorbis, 1 MB, 2 s) son de la app | Solo la decodificación | No |
-| SN-3 Mezclador por tipo de clic | `mixerFader`; tocar un nombre, con `preview` (§5.1) | Sí | No (C10, C19) |
-| SN-4 Volumen maestro hasta 150 % | `masterVolume`, `limiter` | Sí | No (C5, C10) |
-| SN-5 Silencio | `masterVolume` a 0, que pone la app (§5) | Sí: `masterVolume`. El silencio es de la app | No (C10) |
+| VI-5 Modo silencioso | `masterVolume` a 0, que pone la app (§5). `render()` sigue escribiendo frames, así que el render tiene qué seguir | Sí: `masterVolume`. El silencio es de la app | Sí |
+| SN-1 Sets de sonido | `soundSet`, `sampleConversion`; el `SoundSet` (§5.2) | Sí: recibe los sonidos decodificados. Los archivos los lee la app (ADR-0028) | Sí |
+| SN-2 Sonido propio | `customSound`, `customAccentHz`, `customBeatHz`, `customSubdivisionHz`, `customAccentLengthMs`, `customBeatLengthMs`, `customSubdivisionLengthMs`, `pitchShift`, `sampleConversion`; el clic de prueba, con `preview` (§5.1) | Sí | Sí |
+| SN-9 Mis sonidos | `decodeOgg` con `Channels::MixDown` (§13.3). Los archivos, la lista y los límites (Ogg Vorbis, 1 MB, 2 s) son de la app | Solo la decodificación | Sí: `load()`, y `decodeOgg` con `Channels::MixDown` |
+| SN-3 Mezclador por tipo de clic | `mixerFader`; tocar un nombre, con `preview` (§5.1) | Sí | Sí |
+| SN-4 Volumen maestro hasta 150 % | `masterVolume`, `limiter` | Sí | Sí |
+| SN-5 Silencio | `masterVolume` a 0, que pone la app (§5) | Sí: `masterVolume`. El silencio es de la app | Sí |
 | SN-6 Paneo | Ninguna: lo aplica la salida al pasar a estéreo (§2). Los clics de prueba también se panean, porque salen por `render()` (§5.1) | No: es de la salida | — |
-| ST-1 a ST-4 Speed trainer | `scheduledTempo` (§9.1); en la app, `enabled`, `stepBpm`, `maximumTempoOn`, `maximumBpm`, `trigger`, `shape` (§9.2) | Solo `scheduledTempo`; el resto es de la app (C18) | No |
+| ST-1 a ST-4 Speed trainer | `scheduledTempo` (§9.1); en la app, `enabled`, `stepBpm`, `maximumTempoOn`, `maximumBpm`, `trigger`, `shape` (§9.2) | Solo `scheduledTempo`; el resto es de la app (C18) | Sí: `setTempoAt`, `cancelTempoAt` |
 | ST-7 a ST-9 Mute bars/beats | `enabled`, `regularBars`, `randomBars`, `randomBeats`, `seed`; `setMute()`, `getMuteSeed()` ([ADR-0025](../../docs/adr/0025-mute-one-seed-a-die-per-number.md)) | Sí | Sí |
 | TM-1 y TM-2 Temporizador | `timer`, `timerExpiryFrame` | Sí | Sí |
 | TM-4 Tiempo transcurrido | `playedFrames` (§8) | Sí: `playedFrames`. Lo que se ve es del render | Sí |
@@ -980,9 +1001,12 @@ ENGINE §5 fijaba `MAX_VOICES = 16` con robo de la voz más antigua, TESTING §3
 no perdiera un acento, y tickwave usaba 64 voces sin prioridad. Ahora suena un clic cada vez, con
 la versión de cada sonido que termina antes del siguiente: no hay robo, y ningún clic se pierde.
 
-**C5. Limitador de salida.**
+**C5. Limitador de salida. Resuelto (2026-11-28): implementado.**
 ENGINE §5 (`finish`: ganancia maestra y limitador suave) y TESTING §3 (150 % no pasa de
-±1,0) lo exigen. tickwave suma sin límite. Con los faders y el volumen maestro en 150 %, un clic puede salir 2,25 veces más fuerte que su muestra, así que el limitador hace más falta.
+±1,0) lo exigen, y tickwave sumaba sin límite. Con los faders y el volumen maestro en 150 %, un clic puede salir 2,25 veces más fuerte que su muestra. Ahora, al final de cada bloque, el
+volumen maestro y después un limitador suave, sin estado y sin retraso: hasta 0,9
+(`kLimiterKnee`) deja la salida como está; por encima, la curva con una tanh hacia 1,0, sin
+pasarlo nunca. Nada sale tarde, y el tamaño del bloque no cambia el resultado.
 
 **C6. Acento por defecto. Resuelto (2026-11-13), [ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md).**
 DATA-FORMAT fija `custom_accent_hz` en 2 000 Hz. tickwave usa 1 500 Hz. Desde ADR-0028, los
@@ -992,7 +1016,9 @@ propio lo pasa la app en el `SoundSet`, 2 000 Hz por defecto.
 **C7. Clics de cuenta atrás. Resuelto (2026-11-05): no siguen el patrón de la sesión.**
 En compases, el primer pulso de cada compás usa el acento y el resto el pulso. En pulsos, todos
 usan el pulso (ENGINE §9). El silencio global sí los calla: es `masterVolume` a 0, que vale para
-toda la salida (§5). Sigue sin definir si el mezclador los afecta.
+toda la salida (§5). Sigue sin definir si el mezclador los afecta; mientras tanto, tickwave les
+aplica los faders del acento y del pulso, como a cualquier clic de esos sonidos, hasta que se
+decida.
 
 **C8. Valores que la documentación no define.**
 Hay que decidirlos antes de implementar:
@@ -1014,14 +1040,13 @@ lee los archivos, los decodifica y le pasa a tickwave los tres sonidos en un `So
 `setSound()` prepara (ADR-0028, §5.2). El sonido propio llega igual (ADR-0027). Desde
 [ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md), el tono ya no va en el
 mismo paso que la frecuencia: primero `shiftPitch`, que no cambia la duración, luego la frecuencia
-de la salida y luego el corte. Falta implementarlo, salvo `shiftPitch`.
+de la salida y luego el corte. Implementado (2026-11-28).
 
-**C10. Partes del motor que tickwave no tiene todavía.**
-`setTempoAt` (§9.1), volumen maestro, mezclador, limitador y `preview` (§5.1). El temporizador, Mute
-bars/beats, los frames tocados, las marcas y `startPreset` existen desde el 2026-11-24 (ADR-0020). Cada
-una está marcada como **Sí** en *En tickwave* y **No** en *Implementado*. Dónde van:
-
-- El volumen maestro y el limitador, al final de `render()`, en `finish` (ENGINE §5).
+**C10. Partes del motor que tickwave no tenía. Resuelto (2026-11-28).**
+`setTempoAt` (§9.1), volumen maestro, mezclador, limitador y `preview` (§5.1) existen desde el
+2026-11-28; el temporizador, Mute bars/beats, los frames tocados, las marcas y `startPreset`, desde
+el 2026-11-24 (ADR-0020). El volumen maestro y el limitador están al final de `render()`, como
+`finish` en ENGINE §5.
 
 La cuenta atrás ya suena; lo que se ve de ella es del render. La salida a dispositivo no es de
 tickwave: es `:core:audio`, que recibe los bloques mono de `render()`, los pasa a estéreo, los
@@ -1124,7 +1149,7 @@ Queda abierto:
 
 - Qué suena al tocar un set de la lista: solo el acento, o los tres sonidos seguidos. Si son los
   tres, `preview` recibe una lista corta de sonidos y tickwave los separa.
-- Para que el clic del mezclador suene bien hacen falta el volumen maestro y los faders (C10).
+- Para que el clic del mezclador suene bien hacen falta el volumen maestro y los faders (C10, resuelto).
   Para probar un set, sus sonidos en un `SoundSet` (C9, resuelto).
 
 ---

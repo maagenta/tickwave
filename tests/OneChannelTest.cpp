@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <memory>
 #include <new>
 #include <stdexcept>
 #include <vector>
@@ -45,12 +46,30 @@ constexpr int kRate = 48000;
 constexpr std::size_t kWhole = 14400;  // 300 ms at 48 kHz
 constexpr std::size_t kCutFade = 72;   // 1.5 ms at 48 kHz
 
+// A sine at `hz` that rises over 1 ms and dies away over `ms`, as the default clicks do.
+std::shared_ptr<const DecodedSound> synth(double hz, double ms) {
+    auto s = std::make_shared<DecodedSound>();
+    s->sampleRate = kRate;
+    const auto frames = static_cast<std::size_t>(kRate * ms / 1000.0);
+    const auto attack = static_cast<std::size_t>(kRate / 1000);
+    const double decay = std::log(1000.0) / static_cast<double>(frames);
+    for (std::size_t n = 0; n < frames; ++n) {
+        double env = std::exp(-decay * static_cast<double>(n));
+        if (n < attack) env *= static_cast<double>(n) / static_cast<double>(attack);
+        s->samples.push_back(static_cast<float>(env * std::sin(6.283185307179586 * hz * n / kRate)));
+    }
+    return s;
+}
+
 // A 300 ms click at 48 kHz: long enough to overlap from 200 BPM on, and to be squeezed.
-tickwave::ClickConfig longClick() {
-    tickwave::ClickConfig c;
-    c.sampleRate = kRate;
-    c.lengthMs = 300.0f;
-    return c;
+tickwave::SoundSet longClick() {
+    static const auto accent = synth(1500, 300);
+    static const auto beat = synth(1000, 300);
+    static const auto subdivision = synth(750, 300);
+    return tickwave::SoundSet{.sampleRate = kRate,
+                              .accent = {.sample = accent, .gain = 1.0f},
+                              .beat = {.sample = beat, .gain = 0.7f},
+                              .subdivision = {.sample = subdivision, .gain = 0.45f}};
 }
 
 const ClickLibrary& lib() {
@@ -71,15 +90,16 @@ double rms(const std::vector<float>& s, std::size_t from, std::size_t to) {
     return std::sqrt(sum / static_cast<double>(to - from));
 }
 
-// `version` of the beat sound, alone, from `frame` on: every one of its frames.
+// `version` of the beat sound, alone, from `frame` on: every one of its frames, at its gain.
 bool beatAt(const std::vector<float>& out, std::size_t frame, std::size_t version) {
     const float* s = lib().getSamples(ClickType::Beat, version);
+    const float g = lib().getGain(ClickType::Beat);
     const std::size_t n = lib().getLength(ClickType::Beat, version);
     if (frame + n > out.size()) {
         return false;
     }
     for (std::size_t i = 0; i < n; ++i) {
-        if (out[frame + i] != s[i]) {
+        if (out[frame + i] != g * s[i]) {
             return false;
         }
     }
@@ -273,20 +293,21 @@ void testASoonerClickCutsWithAFade() {
     const auto out = cutScenario(64);
     const float* whole = lib().getSamples(ClickType::Beat, 0);
     const float* next = lib().getSamples(ClickType::Beat, 3);
+    const float g = lib().getGain(ClickType::Beat);
     bool before = true;
     for (std::size_t i = 0; i < 3200; ++i) {
-        before = before && out[i] == whole[i];
+        before = before && out[i] == g * whole[i];
     }
     CHECK(before);
     bool fading = true;
     for (std::size_t j = 0; j < kCutFade; ++j) {
         const float fade = 1.0f - static_cast<float>(j + 1) / static_cast<float>(kCutFade + 1);
-        fading = fading && std::fabs(out[3200 + j] - (whole[3200 + j] * fade + next[j])) < 1e-6f;
+        fading = fading && std::fabs(out[3200 + j] - g * (whole[3200 + j] * fade + next[j])) < 1e-6f;
     }
     CHECK(fading);
     bool after = true;
     for (std::size_t i = kCutFade; i < 1800; ++i) {
-        after = after && out[3200 + i] == next[i];
+        after = after && out[3200 + i] == g * next[i];
     }
     CHECK(after);  // the first click has stopped: only the second sounds
     CHECK(beatAt(out, 6400, 3));
@@ -309,8 +330,8 @@ void testSoundSetWhilePlayingWaitsForTheNextPlay() {
     m.setPattern(tickwave::Pattern::parse("[b]"));
     m.setTempo(tickwave::bpm(60));
     m.play();
-    tickwave::ClickConfig shorter = longClick();
-    shorter.lengthMs = 10.0f;
+    tickwave::SoundSet shorter = longClick();
+    shorter.accent.lengthMs = shorter.beat.lengthMs = shorter.subdivision.lengthMs = 10.0f;
     m.setSound(shorter);
     const auto first = test::renderAll(m, 48000 * 2, 512);
     CHECK(beatAt(first, 48000, 0));  // still the 300 ms click
@@ -323,8 +344,8 @@ void testSoundSetWhilePlayingWaitsForTheNextPlay() {
 void testAnInvalidSoundKeepsThePreparedOne() {
     Metronome m;
     m.setSound(longClick());
-    tickwave::ClickConfig bad = longClick();
-    bad.lengthMs = 0.0f;
+    tickwave::SoundSet bad = longClick();
+    bad.beat.lengthMs = 3.0f;  // neither 0 nor 5–2 000
     bool threw = false;
     try {
         m.setSound(bad);
@@ -332,7 +353,8 @@ void testAnInvalidSoundKeepsThePreparedOne() {
         threw = true;
     }
     CHECK(threw);
-    CHECK(m.getSound().lengthMs == 300.0f);
+    CHECK(m.getSound().beat.lengthMs == 0.0f);
+    CHECK(m.getSound().beat.sample == longClick().beat.sample);
     m.setPattern(tickwave::Pattern::parse("[b]"));
     m.setTempo(tickwave::bpm(60));
     m.play();

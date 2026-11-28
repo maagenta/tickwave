@@ -1,11 +1,14 @@
 #include "tickwave/PitchShift.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
 #include <vector>
 
 #include "signalsmith-stretch.h"
+#include "tickwave/detail/Counters.hpp"
 
 namespace tickwave {
 
@@ -15,11 +18,17 @@ constexpr float kBlockMs = 30.0f;          // short blocks: the attack of a clic
 constexpr int kOverlap = 4;                // a new block every quarter block
 constexpr float kTonalityLimitHz = 8000.0f;  // above this, treated as noise rather than tone
 
+std::atomic<std::uint64_t> shifts{0};
+
 }  // namespace
+
+std::uint64_t detail::getShiftPitchCount() noexcept {
+    return shifts.load(std::memory_order_relaxed);
+}
 
 DecodedSound shiftPitch(const DecodedSound& sound, float hz) {
     if (!(hz >= kMinPitchHz && hz <= kMaxPitchHz)) {
-        throw std::invalid_argument("shiftPitch: hz must be between 200 and 4000");
+        throw std::invalid_argument("shiftPitch: hz must be between C1 and C7 (32.70 to 2093.00)");
     }
     if (sound.sampleRate <= 0 || sound.samples.empty()) {
         throw std::invalid_argument("shiftPitch: the sound is empty or has no sample rate");
@@ -27,6 +36,7 @@ DecodedSound shiftPitch(const DecodedSound& sound, float hz) {
     if (hz == kC4Hz) {
         return sound;
     }
+    shifts.fetch_add(1, std::memory_order_relaxed);
 
     const int rate = sound.sampleRate;
     const int length = static_cast<int>(sound.samples.size());

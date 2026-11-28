@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <numeric>
 #include <random>
+#include <stdexcept>
+#include <thread>
+#include <utility>
 
 namespace tickwave {
 
@@ -151,6 +155,33 @@ bool validMute(const MuteSpec& m) noexcept {
            validRandomMute(m.randomBars) && validRandomMute(m.randomBeats);
 }
 
+bool validVolume(int percent) noexcept {
+    return percent >= Metronome::kMinVolume && percent <= Metronome::kMaxVolume;
+}
+
+float gainOf(int percent) noexcept {
+    return static_cast<float>(percent) / 100.0f;
+}
+
+std::size_t indexOf(ClickType type) noexcept {
+    return static_cast<std::size_t>(type);
+}
+
+// The soft limiter: as it is up to the knee, then bent towards 1.0 along a tanh that leaves the
+// knee at the same slope. Never past ±1.0; a NaN, which only an unchecked gain can bring, is 0.
+float limit(float x) noexcept {
+    const float a = std::fabs(x);
+    if (a <= Metronome::kLimiterKnee) {
+        return x;
+    }
+    if (std::isnan(a)) {
+        return 0.0f;
+    }
+    constexpr float kRoom = 1.0f - Metronome::kLimiterKnee;
+    const float bent = Metronome::kLimiterKnee + kRoom * std::tanh((a - Metronome::kLimiterKnee) / kRoom);
+    return std::copysign(std::min(bent, 1.0f), x);
+}
+
 }  // namespace
 
 std::int64_t Metronome::ticksToFrames(std::int64_t ticks, std::int64_t microBpm,
@@ -215,11 +246,59 @@ void Metronome::setPattern(const Pattern& pattern) noexcept {
     publishSettings();
 }
 
-void Metronome::setSound(const ClickConfig& sound) {
+std::shared_ptr<const ClickLibrary> Metronome::prepare(const SoundSet& sound) {
+    // What the last setSound() and the last preview prepared can be taken again (ADR-0031 item
+    // 3). Copied under the lock; the work is done outside it, so play() never waits for it.
+    std::shared_ptr<const ClickLibrary> prepared;
+    std::shared_ptr<const ClickLibrary> previewed;
+    {
+        const std::lock_guard<std::mutex> lock(soundMutex_);
+        prepared = prepared_;
+        previewed = previewHeld_;
+    }
+    return std::make_shared<const ClickLibrary>(
+        sound, std::initializer_list<const ClickLibrary*>{prepared.get(), previewed.get()});
+}
+
+void Metronome::handOver(const SoundSet& sound, std::shared_ptr<const ClickLibrary> prepared) {
+    // The next play() takes it. A run that is playing keeps the one it took. The one replaced is
+    // let go here, after the lock, on this thread: never in render().
+    std::shared_ptr<const ClickLibrary> old;
+    SoundSet oldSound;
+    {
+        const std::lock_guard<std::mutex> lock(soundMutex_);
+        old = std::exchange(prepared_, std::move(prepared));
+        oldSound = std::exchange(sound_, sound);
+    }
+}
+
+void Metronome::setSound(const SoundSet& sound) {
     // Every length of every sound, here and not at play() (ADR-0037). Throws before anything
-    // changes if the sound is invalid. A run that is playing keeps the one it took.
-    prepared_ = std::make_shared<const ClickLibrary>(sound);
-    sound_ = sound;
+    // changes if the sound is invalid.
+    const std::lock_guard<std::mutex> one(prepareMutex_);
+    handOver(sound, prepare(sound));
+}
+
+bool Metronome::setSound(const SoundSet& sound, std::span<const std::uint8_t> saved) {
+    const std::lock_guard<std::mutex> one(prepareMutex_);
+    std::shared_ptr<const ClickLibrary> restored = ClickLibrary::restore(sound, saved);
+    const bool used = restored != nullptr;
+    handOver(sound, used ? std::move(restored) : prepare(sound));
+    return used;
+}
+
+std::vector<std::uint8_t> Metronome::savePrepared() const {
+    std::shared_ptr<const ClickLibrary> prepared;
+    {
+        const std::lock_guard<std::mutex> lock(soundMutex_);
+        prepared = prepared_;
+    }
+    return prepared->save();
+}
+
+SoundSet Metronome::getSound() const {
+    const std::lock_guard<std::mutex> lock(soundMutex_);
+    return sound_;
 }
 
 bool Metronome::setCountIn(CountInUnit unit, int n) noexcept {
@@ -252,6 +331,48 @@ bool Metronome::setMute(const MuteSpec& mute) noexcept {
     settings_.muteOp = ++ops_;
     publishSettings();
     return true;
+}
+
+bool Metronome::setTempoAt(std::int64_t tempo, std::int64_t beat) noexcept {
+    // The audio thread says which beat it has reached; a step for it or an earlier one would
+    // never land where it was asked for.
+    if (!validTempo(tempo) || !isRunning() || beat <= lastBeat_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    settings_.hasStep = true;
+    settings_.stepTempo = tempo;
+    settings_.stepBeat = beat;
+    settings_.stepOp = ++ops_;
+    publishSettings();
+    return true;
+}
+
+void Metronome::cancelTempoAt() noexcept {
+    settings_.hasStep = false;
+    settings_.stepOp = ++ops_;
+    publishSettings();
+}
+
+bool Metronome::setMasterVolume(int percent) noexcept {
+    if (!validVolume(percent)) {
+        return false;
+    }
+    mix_.master = percent;
+    mixBox_.publish(mix_);
+    return true;
+}
+
+bool Metronome::setMixerFader(ClickType type, int percent) noexcept {
+    if (!validVolume(percent)) {
+        return false;
+    }
+    mix_.fader[indexOf(type)] = percent;
+    mixBox_.publish(mix_);
+    return true;
+}
+
+int Metronome::getMixerFader(ClickType type) const noexcept {
+    return mix_.fader[indexOf(type)];
 }
 
 void Metronome::publishSettings() noexcept {
@@ -299,12 +420,82 @@ void Metronome::adoptSeed(std::uint64_t seed) noexcept {
     hasSeed_.store(true, std::memory_order_release);
 }
 
+bool Metronome::preview(const SoundSet& sound, ClickType type) {
+    return startPreview(sound, &type, 1);
+}
+
+bool Metronome::previewSet(const SoundSet& sound) {
+    constexpr ClickType kAll[3] = {ClickType::Accent, ClickType::Beat, ClickType::Subdivision};
+    return startPreview(sound, kAll, 3);
+}
+
+bool Metronome::startPreview(const SoundSet& sound, const ClickType* types, std::size_t count) {
+    if (isRunning() || isPaused()) {
+        return false;  // a preview never sounds over a run (ADR-0023)
+    }
+    std::shared_ptr<const ClickLibrary> clicks;
+    try {
+        clicks = prepare(sound);
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
+
+    // The sounds one after another, each in the longest length that ends before the next.
+    PreviewVoice voices[3];
+    const std::int64_t gap = std::int64_t{clicks->getSampleRate()} * kPreviewSetGapMs / 1000;
+    for (std::size_t i = 0; i < count; ++i) {
+        voices[i].type = types[i];
+        voices[i].start = static_cast<std::int64_t>(i) * gap;
+        voices[i].version = i + 1 < count ? clicks->versionFor(types[i], gap) : 0;
+    }
+
+    // The swap (ADR-0023 item 8). Once render() is not mixing, it leaves the preview alone until
+    // `swapping_` is cleared, so these can be written here.
+    swapping_.store(true);
+    while (mixing_.load()) {
+        std::this_thread::yield();
+    }
+    previewClicks_ = clicks.get();
+    std::copy(voices, voices + count, previewVoices_);
+    previewCount_ = count;
+    previewPos_ = 0;
+    previewRate_ = clicks->getSampleRate();
+    previewing_.store(true, std::memory_order_release);
+    swapping_.store(false);
+
+    // render() no longer reads the sound before: it is let go here, on this thread.
+    std::shared_ptr<const ClickLibrary> old;
+    {
+        const std::lock_guard<std::mutex> lock(soundMutex_);
+        old = std::exchange(previewHeld_, std::move(clicks));
+    }
+    return true;
+}
+
 void Metronome::play() {
-    // The sound setSound() prepared; the one the last run played is let go here, on the
+    // The sound setSound() prepared last; the one the last run played is let go here, on the
     // control thread, never in render().
-    clicks_ = prepared_;
+    std::shared_ptr<const ClickLibrary> next;
+    {
+        const std::lock_guard<std::mutex> lock(soundMutex_);
+        next = prepared_;
+    }
+    std::shared_ptr<const ClickLibrary> old = std::exchange(clicks_, std::move(next));
     sampleRate_ = clicks_->getSampleRate();
+    mixRate_ = clicks_->getSampleRate();
     adoptSeed(mute_.seed ? *mute_.seed : drawSeed());
+
+    // play() cuts a preview (ADR-0023). render() is not running, so nothing is mixing it.
+    previewCount_ = 0;
+    previewing_.store(false, std::memory_order_release);
+    previewWasActive_ = false;
+
+    // The volume and the faders as they are now, with no ramp: nothing was sounding.
+    seenMix_ = mixBox_.getPublished();
+    master_.snap(gainOf(mix_.master));
+    for (std::size_t k = 0; k < 3; ++k) {
+        fader_[k].snap(gainOf(mix_.fader[k]));
+    }
 
     // What was requested before play() is what it plays: nothing waiting is applied twice, and
     // no preset waiting from an earlier run starts.
@@ -313,6 +504,9 @@ void Metronome::play() {
     seenPercentOp_ = settings_.percentOp;
     seenPatternOp_ = settings_.patternOp;
     seenMuteOp_ = settings_.muteOp;
+    seenStepOp_ = settings_.stepOp;  // a step from an earlier run never lands in this one
+    hasStep_ = false;
+    userTempoHeld_ = false;
     seenPresets_ = presetBox_.getPublished();
     presetOp_ = ops_;
     hasPending_ = false;
@@ -359,6 +553,7 @@ void Metronome::stop() noexcept {
     paused_.store(false, std::memory_order_relaxed);
     ended_.store(false, std::memory_order_relaxed);
     hasPending_ = false;
+    hasStep_ = false;
     voiceCount_ = 0;
 }
 
@@ -390,6 +585,7 @@ void Metronome::takeSettings() noexcept {
     if (tempoMoved) {
         const std::int64_t tempo = afterPercent(baseMicroBpm_, percent_);
         heldMicroBpm_ = tempo != microBpm_ ? tempo : 0;
+        userTempoHeld_ = true;  // a step that lands on the next click gives way to it
     }
     if (s.patternOp != seenPatternOp_) {
         seenPatternOp_ = s.patternOp;
@@ -404,6 +600,14 @@ void Metronome::takeSettings() noexcept {
         seenMuteOp_ = s.muteOp;
         if (s.muteOp > presetOp_) {
             applyMute(s.mute);
+        }
+    }
+    if (s.stepOp != seenStepOp_) {
+        seenStepOp_ = s.stepOp;
+        if (s.stepOp > presetOp_) {  // beats asked for in an earlier preset count from its bar 1
+            hasStep_ = s.hasStep;
+            stepTempo_ = s.stepTempo;
+            stepBeat_ = s.stepBeat;
         }
     }
 }
@@ -477,6 +681,10 @@ void Metronome::beginPreset(const Preset& preset, std::int64_t frame) noexcept {
     timerInForce_ = preset.timer;
     timerReached_ = false;
 
+    // A step counts its beat from bar 1 of the preset it was asked in: one that waits is dropped.
+    hasStep_ = false;
+    lastBeat_.store(-countInBeats_ - 1, std::memory_order_release);
+
     // Mute bars/beats from bar 1 of the preset: the cycle and every rise start there.
     muteInForce_ = preset.mute;
     if (preset.mute.seed) {
@@ -512,14 +720,74 @@ void Metronome::beginPending(std::int64_t frame) noexcept {
     beginPreset(pending_.preset, frame);
 }
 
+void Metronome::Ramp::moveTo(float to, std::size_t frames) noexcept {
+    if (to == target) {
+        return;  // already going there, or there
+    }
+    target = to;
+    left = std::max<std::size_t>(1, frames);
+}
+
+void Metronome::Ramp::advance(std::size_t frames) noexcept {
+    if (left == 0) {
+        return;
+    }
+    if (frames >= left) {
+        current = target;
+        left = 0;
+        return;
+    }
+    current += (target - current) * (static_cast<float>(frames) / static_cast<float>(left));
+    left -= frames;
+}
+
 void Metronome::render(float* dst, std::size_t frames) noexcept {
     if (dst == nullptr) {
         return;
     }
     std::fill(dst, dst + frames, 0.0f);
-    if (!running_ || !clicks_) {
+
+    // Held for the whole block: preview() waits for it to be cleared before it swaps the sound
+    // of the preview, and while it swaps, this block leaves the preview alone (ADR-0023 item 8).
+    mixing_.store(true);
+    const bool previewFree = !swapping_.load();
+    if (!running_ && previewFree && previewCount_ > 0) {
+        mixRate_ = previewRate_;
+    }
+    takeMix();
+    if (running_ && clicks_) {
+        renderRun(dst, frames);
+    }
+    if (previewFree) {
+        mixPreview(dst, frames);
+    }
+    finish(dst, frames);
+    mixing_.store(false);
+}
+
+void Metronome::takeMix() noexcept {
+    MixSettings m;
+    const bool changed = mixBox_.take(seenMix_, m);
+    if (!running_ && !previewWasActive_) {
+        // Nothing was sounding: the new gains can be taken at once, with no pop to hide.
+        if (changed) {
+            master_.snap(gainOf(m.master));
+            for (std::size_t k = 0; k < 3; ++k) {
+                fader_[k].snap(gainOf(m.fader[k]));
+            }
+        }
         return;
     }
+    if (changed) {
+        const auto ramp = static_cast<std::size_t>(static_cast<float>(mixRate_) * kGainRampMs / 1000.0f);
+        master_.moveTo(gainOf(m.master), ramp);
+        for (std::size_t k = 0; k < 3; ++k) {
+            fader_[k].moveTo(gainOf(m.fader[k]), ramp);
+        }
+    }
+}
+
+void Metronome::renderRun(float* dst, std::size_t frames) noexcept {
     const auto n = static_cast<std::int64_t>(frames);
     block_ = dst;  // for the clicks that a new click cuts inside this block (addClick)
     blockFrames_ = frames;
@@ -564,6 +832,45 @@ void Metronome::render(float* dst, std::size_t frames) noexcept {
     schedule(blockStart_ + n);
     mixVoices(dst, frames);
     blockStart_ += n;
+}
+
+void Metronome::mixPreview(float* dst, std::size_t frames) noexcept {
+    if (previewCount_ == 0 || previewClicks_ == nullptr) {
+        previewWasActive_ = false;
+        return;
+    }
+    const ClickLibrary& clicks = *previewClicks_;
+    std::int64_t end = 0;
+    for (std::size_t i = 0; i < previewCount_; ++i) {
+        const PreviewVoice& v = previewVoices_[i];
+        clicks.mixClick(dst, frames, static_cast<std::ptrdiff_t>(v.start - previewPos_), v.type,
+                        v.version, kNoCut, fader_[indexOf(v.type)].forBlock());
+        end = std::max(end, v.start + static_cast<std::int64_t>(clicks.getLength(v.type, v.version)));
+    }
+    previewPos_ += static_cast<std::int64_t>(frames);
+    if (previewPos_ >= end) {
+        previewCount_ = 0;
+        previewing_.store(false, std::memory_order_release);
+    }
+    previewWasActive_ = previewCount_ > 0;
+}
+
+void Metronome::finish(float* dst, std::size_t frames) noexcept {
+    // The master volume, then the limiter (ENGINE §5). Then every ramp moves on by the block.
+    const GainRamp master = master_.forBlock();
+    if (master.frames == 0 && master.to == 1.0f) {
+        for (std::size_t j = 0; j < frames; ++j) {
+            dst[j] = limit(dst[j]);
+        }
+    } else {
+        for (std::size_t j = 0; j < frames; ++j) {
+            dst[j] = limit(dst[j] * master.at(j));
+        }
+    }
+    master_.advance(frames);
+    for (Ramp& f : fader_) {
+        f.advance(frames);
+    }
 }
 
 void Metronome::schedule(std::int64_t blockEnd) noexcept {
@@ -648,13 +955,26 @@ Metronome::Plan Metronome::plan() const noexcept {
     p.anchorFrame = anchorFrame_;
     p.anchorTick = anchorTick_;
     p.microBpm = microBpm_;
-    if (heldMicroBpm_ != 0) {
+    std::int64_t newMicroBpm = heldMicroBpm_;
+
+    // The speed trainer's step lands on the first click of its beat, counted from bar 1, or of
+    // the first beat after it if that has gone by. The user's own tempo, set for this same
+    // click, wins: the step is dropped (ENGINE §9).
+    if (hasStep_ && p.beatStart && !p.countIn && p.beat - countInBeats_ >= stepBeat_) {
+        if (userTempoHeld_) {
+            p.dropStep = true;
+        } else {
+            p.takeStep = true;
+            newMicroBpm = afterPercent(stepTempo_, percent_);
+        }
+    }
+    if (newMicroBpm != 0) {
         const std::int64_t gap =
-            prevTick_ < 0 ? 0 : ticksToFrames(click.tick - prevTick_, heldMicroBpm_, sampleRate_);
+            prevTick_ < 0 ? 0 : ticksToFrames(click.tick - prevTick_, newMicroBpm, sampleRate_);
         p.newTempo = true;
         p.anchorFrame = std::max(prevFrame_ + gap, blockStart_);
         p.anchorTick = click.tick;
-        p.microBpm = heldMicroBpm_;
+        p.microBpm = newMicroBpm;
     }
     p.frame = p.anchorFrame + ticksToFrames(click.tick - p.anchorTick, p.microBpm, sampleRate_);
     return p;
@@ -673,11 +993,21 @@ void Metronome::applyPlan(const Plan& p) noexcept {
         microBpm_ = p.microBpm;
         heldMicroBpm_ = 0;
     }
+    if (p.takeStep) {
+        baseMicroBpm_ = stepTempo_;  // as setTempo() does: the tempo % applies on top
+    }
+    if (p.takeStep || p.dropStep) {
+        hasStep_ = false;
+    }
+    userTempoHeld_ = false;  // whatever the user set has had its click
 }
 
 void Metronome::commit(const Plan& p) noexcept {
-    bool mark = p.newPattern || (p.newTempo && p.microBpm != microBpm_);
+    // A step always writes its mark, even to the tempo that was sounding: the app waits for it to
+    // plan the next one (ADR-0022).
+    bool mark = p.newPattern || p.takeStep || (p.newTempo && p.microBpm != microBpm_);
     applyPlan(p);
+    lastBeat_.store(p.beat - countInBeats_, std::memory_order_release);
 
     bool silent = false;
     if (!p.countIn) {
@@ -867,7 +1197,7 @@ void Metronome::mixVoice(const Voice& v, float* dst, std::size_t frames) const n
     for (int k = 0; k < 3; ++k) {
         if ((v.bits & kBits[k]) != 0) {
             clicks_->mixClick(dst, frames, static_cast<std::ptrdiff_t>(v.frame - blockStart_),
-                              kTypes[k], v.version[k], v.cut, 1.0f);
+                              kTypes[k], v.version[k], v.cut, fader_[k].forBlock());
         }
     }
 }

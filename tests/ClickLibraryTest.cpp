@@ -1,6 +1,7 @@
 #include "tickwave/ClickLibrary.hpp"
 #include "tickwave/Metronome.hpp"
 #include "tickwave/Pattern.hpp"
+#include "tickwave/SoundSet.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -23,17 +24,19 @@ int failures = 0;
         }                                                                  \
     } while (0)
 
-// 1000 Hz, 30 ms clicks: each click is 30 frames long.
-tickwave::ClickConfig slowClickConfig() {
-    tickwave::ClickConfig c;
-    c.sampleRate = 1000;
-    c.lengthMs = 30.0f;
-    return c;
+// The default sound at 1000 Hz: each click is 30 frames long.
+tickwave::SoundSet slowSound() {
+    return tickwave::defaultSoundSet(1000);
+}
+
+// Sample i of the click `type` as render() writes it: with its sound's gain.
+float at(const tickwave::ClickLibrary& lib, tickwave::ClickType type, std::size_t i) {
+    return lib.getGain(type) * lib.getSamples(type)[i];
 }
 
 // Sets sound, pattern and tempo on a metronome (sound at 1000 Hz).
 void configure(tickwave::Metronome& m, const char* pattern, int bpm) {
-    m.setSound(slowClickConfig());
+    m.setSound(slowSound());
     m.setPattern(tickwave::Pattern::parse(pattern));
     m.setTempo(tickwave::bpm(bpm));
 }
@@ -61,14 +64,13 @@ bool throwsInvalid(const std::string& text) {
 
 // ---- ClickLibrary ----
 
-void testLengthMatchesConfig() {
-    tickwave::ClickConfig cfg;
-    cfg.sampleRate = 48000;
-    cfg.lengthMs = 10.0f;
-    tickwave::ClickLibrary lib(cfg);
-    CHECK(lib.getLength(tickwave::ClickType::Accent) == 480);
-    CHECK(lib.getLength(tickwave::ClickType::Beat) == 480);
-    CHECK(lib.getLength(tickwave::ClickType::Subdivision) == 480);
+void testLengthIsTheSound() {
+    // The default sound at 48 kHz: 30 ms, 1 440 frames, prepared as it is.
+    tickwave::ClickLibrary lib(tickwave::defaultSoundSet(48000));
+    CHECK(lib.getLength(tickwave::ClickType::Accent) == 1440);
+    CHECK(lib.getLength(tickwave::ClickType::Beat) == 1440);
+    CHECK(lib.getLength(tickwave::ClickType::Subdivision) == 1440);
+    CHECK(lib.getSampleRate() == 48000);
 }
 
 void testSamplesAreBoundedAndNonSilent() {
@@ -86,11 +88,17 @@ void testSamplesAreBoundedAndNonSilent() {
 }
 
 void testAccentIsLouderThanSubdivision() {
+    // The gains of the default set: 1.0, 0.7 and 0.45. They are applied when mixing.
     tickwave::ClickLibrary lib;
+    CHECK(lib.getGain(tickwave::ClickType::Accent) == 1.0f);
+    CHECK(lib.getGain(tickwave::ClickType::Beat) == 0.7f);
+    CHECK(lib.getGain(tickwave::ClickType::Subdivision) == 0.45f);
     auto peak = [&](tickwave::ClickType t) {
+        std::vector<float> block(lib.getLength(t), 0.0f);
+        lib.mixInto(block.data(), block.size(), 0, t);
         float p = 0.0f;
-        for (std::size_t i = 0; i < lib.getLength(t); ++i) {
-            p = std::fmax(p, std::fabs(lib.getSamples(t)[i]));
+        for (float x : block) {
+            p = std::fmax(p, std::fabs(x));
         }
         return p;
     };
@@ -103,7 +111,7 @@ void testMixIntoPlacesClickAtOffset() {
     std::vector<float> block(1000, 0.0f);
     lib.mixInto(block.data(), block.size(), 100, tickwave::ClickType::Beat, 1.0f);
     CHECK(block[99] == 0.0f);
-    CHECK(block[100] == lib.getSamples(tickwave::ClickType::Beat)[0]);
+    CHECK(block[101] == at(lib, tickwave::ClickType::Beat, 1));
 }
 
 void testMixIntoClipsAtBlockEnd() {
@@ -111,7 +119,7 @@ void testMixIntoClipsAtBlockEnd() {
     std::vector<float> block(50, 0.0f);
     // Click starts inside the block and runs past its end: must not overflow.
     lib.mixInto(block.data(), block.size(), 40, tickwave::ClickType::Accent, 1.0f);
-    CHECK(block[49] == lib.getSamples(tickwave::ClickType::Accent)[9]);
+    CHECK(block[49] == at(lib, tickwave::ClickType::Accent, 9));
     // Offset past the end is a no-op.
     lib.mixInto(block.data(), block.size(), 50, tickwave::ClickType::Accent, 1.0f);
 }
@@ -122,12 +130,12 @@ void testMixIntoAddsAndScales() {
     lib.mixInto(block.data(), block.size(), 0, tickwave::ClickType::Subdivision, 0.5f);
     lib.mixInto(block.data(), block.size(), 0, tickwave::ClickType::Subdivision, 0.5f);
     // Two mixes of the same click at the same spot add up.
-    CHECK(std::fabs(block[5] - lib.getSamples(tickwave::ClickType::Subdivision)[5]) < 1e-6f);
+    CHECK(std::fabs(block[5] - at(lib, tickwave::ClickType::Subdivision, 5)) < 1e-6f);
 }
 
 void testGainUpTo150PercentIsNotClipped() {
     // A mixer fader at 150 % (SN-3) is a gain of 1.5: the click comes out 1.5 times
-    // louder, and the library does not cap it at 1.0.
+    // louder, and the library does not cap it at 1.0. The limiter is the Metronome's.
     tickwave::ClickLibrary lib;
     const auto type = tickwave::ClickType::Accent;
     const float* src = lib.getSamples(type);
@@ -145,7 +153,7 @@ void testGainUpTo150PercentIsNotClipped() {
 }
 
 void testInvalidConfigThrows() {
-    tickwave::ClickConfig bad;
+    tickwave::SoundSet bad = tickwave::defaultSoundSet();
     bad.sampleRate = 0;
     bool threw = false;
     try {
@@ -240,11 +248,11 @@ void testBeatsAtTempo() {
     configure(m, "[a, b]", 60);
     m.play();
     const auto out = renderAll(m, 2500, 2500);
-    const tickwave::ClickLibrary ref(slowClickConfig());
+    const tickwave::ClickLibrary ref(slowSound());
 
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Accent)[1]);
-    CHECK(out[1001] == ref.getSamples(tickwave::ClickType::Beat)[1]);
-    CHECK(out[2001] == ref.getSamples(tickwave::ClickType::Accent)[1]);
+    CHECK(out[1] == at(ref, tickwave::ClickType::Accent, 1));
+    CHECK(out[1001] == at(ref, tickwave::ClickType::Beat, 1));
+    CHECK(out[2001] == at(ref, tickwave::ClickType::Accent, 1));
     CHECK(out[500] == 0.0f);
 }
 
@@ -254,10 +262,10 @@ void testNoAutomaticAccent() {
     configure(m, "[b, b, b]", 60);
     m.play();
     const auto out = renderAll(m, 2001, 2001);
-    const tickwave::ClickLibrary ref(slowClickConfig());
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Beat)[1]);
-    CHECK(out[1001] == ref.getSamples(tickwave::ClickType::Beat)[1]);
-    CHECK(out[1] != ref.getSamples(tickwave::ClickType::Accent)[1]);
+    const tickwave::ClickLibrary ref(slowSound());
+    CHECK(out[1] == at(ref, tickwave::ClickType::Beat, 1));
+    CHECK(out[1001] == at(ref, tickwave::ClickType::Beat, 1));
+    CHECK(out[1] != at(ref, tickwave::ClickType::Accent, 1));
 }
 
 void testSilentBeat() {
@@ -265,11 +273,11 @@ void testSilentBeat() {
     configure(m, "[a, s, b]", 60);
     m.play();
     const auto out = renderAll(m, 2500, 2500);
-    const tickwave::ClickLibrary ref(slowClickConfig());
+    const tickwave::ClickLibrary ref(slowSound());
 
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Accent)[1]);
+    CHECK(out[1] == at(ref, tickwave::ClickType::Accent, 1));
     CHECK(out[1001] == 0.0f);  // the 's' beat makes no sound
-    CHECK(out[2001] == ref.getSamples(tickwave::ClickType::Beat)[1]);
+    CHECK(out[2001] == at(ref, tickwave::ClickType::Beat, 1));
 }
 
 void testSimultaneousSoundsAddUp() {
@@ -278,13 +286,13 @@ void testSimultaneousSoundsAddUp() {
     configure(m, "[abc, b]", 60);
     m.play();
     const auto out = renderAll(m, 1500, 1500);
-    const tickwave::ClickLibrary ref(slowClickConfig());
+    const tickwave::ClickLibrary ref(slowSound());
 
-    const float expected = ref.getSamples(tickwave::ClickType::Accent)[1] +
-                           ref.getSamples(tickwave::ClickType::Beat)[1] +
-                           ref.getSamples(tickwave::ClickType::Subdivision)[1];
+    const float expected = at(ref, tickwave::ClickType::Accent, 1) +
+                           at(ref, tickwave::ClickType::Beat, 1) +
+                           at(ref, tickwave::ClickType::Subdivision, 1);
     CHECK(std::fabs(out[1] - expected) < 1e-6f);
-    CHECK(out[1001] == ref.getSamples(tickwave::ClickType::Beat)[1]);
+    CHECK(out[1001] == at(ref, tickwave::ClickType::Beat, 1));
 }
 
 void testSublistSplitsBeat() {
@@ -293,11 +301,11 @@ void testSublistSplitsBeat() {
     configure(m, "[a, [b,c]]", 60);
     m.play();
     const auto out = renderAll(m, 2100, 2100);
-    const tickwave::ClickLibrary ref(slowClickConfig());
+    const tickwave::ClickLibrary ref(slowSound());
 
-    CHECK(out[1001] == ref.getSamples(tickwave::ClickType::Beat)[1]);
-    CHECK(out[1501] == ref.getSamples(tickwave::ClickType::Subdivision)[1]);
-    CHECK(out[2001] == ref.getSamples(tickwave::ClickType::Accent)[1]);
+    CHECK(out[1001] == at(ref, tickwave::ClickType::Beat, 1));
+    CHECK(out[1501] == at(ref, tickwave::ClickType::Subdivision, 1));
+    CHECK(out[2001] == at(ref, tickwave::ClickType::Accent, 1));
 }
 
 void testNoDriftOverLongRun() {
@@ -307,11 +315,11 @@ void testNoDriftOverLongRun() {
     configure(m, "[a, [b,c,c]]", 240);
     m.play();
     const auto out = renderAll(m, 60000, 60000);
-    const tickwave::ClickLibrary ref(slowClickConfig());
+    const tickwave::ClickLibrary ref(slowSound());
 
-    CHECK(out[59751] == ref.getSamples(tickwave::ClickType::Beat)[1]);
-    CHECK(out[59834] == ref.getSamples(tickwave::ClickType::Subdivision)[1]);
-    CHECK(out[59917] == ref.getSamples(tickwave::ClickType::Subdivision)[1]);
+    CHECK(out[59751] == at(ref, tickwave::ClickType::Beat, 1));
+    CHECK(out[59834] == at(ref, tickwave::ClickType::Subdivision, 1));
+    CHECK(out[59917] == at(ref, tickwave::ClickType::Subdivision, 1));
 }
 
 void testFramesForTicksIsExact() {
@@ -335,14 +343,14 @@ void testFramesForTicksIsExact() {
 void testFractionalTempo() {
     // 1.5 BPM at 1000 Hz: a beat every 40 000 frames.
     tickwave::Metronome m;
-    m.setSound(slowClickConfig());
+    m.setSound(slowSound());
     m.setPattern(tickwave::Pattern::parse("[a]"));
     CHECK(m.setTempo(1500000));
     m.play();
     const auto out = renderAll(m, 40002, 40002);
-    const tickwave::ClickLibrary ref(slowClickConfig());
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Accent)[1]);
-    CHECK(out[40001] == ref.getSamples(tickwave::ClickType::Accent)[1]);
+    const tickwave::ClickLibrary ref(slowSound());
+    CHECK(out[1] == at(ref, tickwave::ClickType::Accent, 1));
+    CHECK(out[40001] == at(ref, tickwave::ClickType::Accent, 1));
 }
 
 void testTempoPercentScalesTheTempo() {
@@ -354,10 +362,10 @@ void testTempoPercentScalesTheTempo() {
     CHECK(m.getTempoAfterPercent() == 60000000);
     m.play();
     const auto out = renderAll(m, 1002, 1002);
-    const tickwave::ClickLibrary ref(slowClickConfig());
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Accent)[1]);
+    const tickwave::ClickLibrary ref(slowSound());
+    CHECK(out[1] == at(ref, tickwave::ClickType::Accent, 1));
     CHECK(out[501] == 0.0f);                     // no click at 500, as 120 BPM would give
-    CHECK(out[1001] == ref.getSamples(tickwave::ClickType::Accent)[1]);
+    CHECK(out[1001] == at(ref, tickwave::ClickType::Accent, 1));
 }
 
 void testTempoPercentKeepsDecimals() {
@@ -377,8 +385,8 @@ void testTempoChangeIsRecalculatedWithThePercent() {
     CHECK(m.getTempoAfterPercent() == 120000000);
     m.play();
     const auto out = renderAll(m, 502, 502);
-    const tickwave::ClickLibrary ref(slowClickConfig());
-    CHECK(out[501] == ref.getSamples(tickwave::ClickType::Accent)[1]);   // a beat every 500 frames
+    const tickwave::ClickLibrary ref(slowSound());
+    CHECK(out[501] == at(ref, tickwave::ClickType::Accent, 1));   // a beat every 500 frames
 }
 
 void testTempoPercentChangeLandsOnNextClick() {
@@ -389,9 +397,9 @@ void testTempoPercentChangeLandsOnNextClick() {
     renderAll(m, 1500, 1500);
     CHECK(m.setTempoPercent(200));
     const auto out = renderAll(m, 1000, 1000);
-    const tickwave::ClickLibrary ref(slowClickConfig());
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Accent)[1]);    // click at 1500
-    CHECK(out[501] == ref.getSamples(tickwave::ClickType::Accent)[1]);  // click at 2000
+    const tickwave::ClickLibrary ref(slowSound());
+    CHECK(out[1] == at(ref, tickwave::ClickType::Accent, 1));    // click at 1500
+    CHECK(out[501] == at(ref, tickwave::ClickType::Accent, 1));  // click at 2000
 }
 
 void testTempoPercentLimits() {
@@ -422,10 +430,10 @@ void testTempoChangeLandsOnNextClick() {
     renderAll(m, 1500, 1500);
     CHECK(m.setTempo(tickwave::bpm(120)));
     const auto out = renderAll(m, 1000, 1000);
-    const tickwave::ClickLibrary ref(slowClickConfig());
+    const tickwave::ClickLibrary ref(slowSound());
 
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Accent)[1]);    // click at 1500
-    CHECK(out[501] == ref.getSamples(tickwave::ClickType::Accent)[1]);  // click at 2000
+    CHECK(out[1] == at(ref, tickwave::ClickType::Accent, 1));    // click at 1500
+    CHECK(out[501] == at(ref, tickwave::ClickType::Accent, 1));  // click at 2000
 }
 
 void testTempoChangeIsNotLaterThanNow() {
@@ -437,10 +445,10 @@ void testTempoChangeIsNotLaterThanNow() {
     renderAll(m, 1200, 1200);
     CHECK(m.setTempo(tickwave::bpm(400)));
     const auto out = renderAll(m, 1000, 1000);
-    const tickwave::ClickLibrary ref(slowClickConfig());
+    const tickwave::ClickLibrary ref(slowSound());
 
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Accent)[1]);    // click at 1200
-    CHECK(out[151] == ref.getSamples(tickwave::ClickType::Accent)[1]);  // click at 1350
+    CHECK(out[1] == at(ref, tickwave::ClickType::Accent, 1));    // click at 1200
+    CHECK(out[151] == at(ref, tickwave::ClickType::Accent, 1));  // click at 1350
 }
 
 void testPatternChangeLandsOnNextClick() {
@@ -453,11 +461,11 @@ void testPatternChangeLandsOnNextClick() {
     renderAll(m, 1400, 1400);
     m.setPattern(tickwave::Pattern::parse("[a, [b,c]]"));
     const auto out = renderAll(m, 2000, 2000);
-    const tickwave::ClickLibrary ref(slowClickConfig());
+    const tickwave::ClickLibrary ref(slowSound());
 
-    CHECK(out[101] == ref.getSamples(tickwave::ClickType::Subdivision)[1]);  // click at 1500
+    CHECK(out[101] == at(ref, tickwave::ClickType::Subdivision, 1));  // click at 1500
     CHECK(out[266] == 0.0f);                                              // old click at 1666: gone
-    CHECK(out[601] == ref.getSamples(tickwave::ClickType::Accent)[1]);       // beat at 2000
+    CHECK(out[601] == at(ref, tickwave::ClickType::Accent, 1));       // beat at 2000
 }
 
 void testPatternChangeRegroupsFromBarStart() {
@@ -469,10 +477,10 @@ void testPatternChangeRegroupsFromBarStart() {
     renderAll(m, 5000, 5000);
     m.setPattern(tickwave::Pattern::parse("[a, s, b]"));
     const auto out = renderAll(m, 3000, 3000);
-    const tickwave::ClickLibrary ref(slowClickConfig());
+    const tickwave::ClickLibrary ref(slowSound());
 
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Beat)[1]);       // beat 5: 'b'
-    CHECK(out[1001] == ref.getSamples(tickwave::ClickType::Accent)[1]);  // beat 6: new bar
+    CHECK(out[1] == at(ref, tickwave::ClickType::Beat, 1));       // beat 5: 'b'
+    CHECK(out[1001] == at(ref, tickwave::ClickType::Accent, 1));  // beat 6: new bar
     CHECK(out[2001] == 0.0f);                                         // beat 7: 's'
 }
 
@@ -517,19 +525,19 @@ void testPlayResetsToFirstBeat() {
     m.stop();
     m.play();
     const auto out = renderAll(m, 500, 500);
-    const tickwave::ClickLibrary ref(slowClickConfig());
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Accent)[1]);
+    const tickwave::ClickLibrary ref(slowSound());
+    CHECK(out[1] == at(ref, tickwave::ClickType::Accent, 1));
 }
 
 void testPatternSetBeforePlay() {
     tickwave::Metronome m;
-    m.setSound(slowClickConfig());
+    m.setSound(slowSound());
     m.setPattern(tickwave::Pattern::parse("[a, s]"));
     m.setTempo(tickwave::bpm(60));
     m.play();
     const auto out = renderAll(m, 2001, 2001);
-    const tickwave::ClickLibrary ref(slowClickConfig());
-    CHECK(out[1] == ref.getSamples(tickwave::ClickType::Accent)[1]);
+    const tickwave::ClickLibrary ref(slowSound());
+    CHECK(out[1] == at(ref, tickwave::ClickType::Accent, 1));
     CHECK(out[1001] == 0.0f);
     CHECK(out[2000] == 0.0f);
 }
@@ -548,7 +556,7 @@ void testTempoLimitsMatchDocs() {
 
 void testInvalidSoundThrows() {
     tickwave::Metronome m;
-    tickwave::ClickConfig bad;
+    tickwave::SoundSet bad = tickwave::defaultSoundSet();
     bad.sampleRate = 0;
     bool threw = false;
     try {
@@ -563,8 +571,8 @@ void testInvalidSoundThrows() {
 
 // Checks the click at a frame position that starts on a beat.
 void checkClick(const std::vector<float>& out, std::size_t frame, tickwave::ClickType type) {
-    const tickwave::ClickLibrary ref(slowClickConfig());
-    CHECK(out[frame + 1] == ref.getSamples(type)[1]);
+    const tickwave::ClickLibrary ref(slowSound());
+    CHECK(out[frame + 1] == at(ref, type, 1));
 }
 
 void testCountInIsOffByDefault() {
@@ -765,9 +773,9 @@ void testPauseLetsTheSoundingClickFinish() {
     renderAll(m, 1010, 1010);
     m.pause();
     auto out = renderAll(m, 100, 7);
-    const tickwave::ClickLibrary ref(slowClickConfig());
-    CHECK(out[0] == ref.getSamples(tickwave::ClickType::Accent)[10]);
-    CHECK(out[19] == ref.getSamples(tickwave::ClickType::Accent)[29]);
+    const tickwave::ClickLibrary ref(slowSound());
+    CHECK(out[0] == at(ref, tickwave::ClickType::Accent, 10));
+    CHECK(out[19] == at(ref, tickwave::ClickType::Accent, 29));
     CHECK(out[20] == 0.0f);
     CHECK(out[99] == 0.0f);
 
@@ -862,7 +870,7 @@ void testPauseAndResumeOnlyWhileRunning() {
 }  // namespace
 
 int main() {
-    testLengthMatchesConfig();
+    testLengthIsTheSound();
     testSamplesAreBoundedAndNonSilent();
     testAccentIsLouderThanSubdivision();
     testMixIntoPlacesClickAtOffset();

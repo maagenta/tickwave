@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -138,6 +139,80 @@ void testCutHeadersAreRejected() {
     CHECK(throwsInvalid(bytes));
 }
 
+// ---- Channels::MixDown and load() (ADR-0028 item 7, ADR-0031 item 2) ----
+
+tickwave::DecodedSound mixedDown(const char* fixture) {
+    const auto bytes = readFixture(fixture);
+    return tickwave::decodeOgg(bytes.data(), bytes.size(), tickwave::Channels::MixDown);
+}
+
+void testMixDownAveragesTheTwoChannels() {
+    // The same click in both channels: the average is the click.
+    const tickwave::DecodedSound both = mixedDown("click_stereo_48k.ogg");
+    const std::vector<float> expected = expectedClick(48000);
+    CHECK(both.sampleRate == 48000);
+    CHECK(both.samples.size() == expected.size());
+    CHECK(correlation(both.samples, expected) > 0.995);
+
+    // The click on the left and silence on the right: half the click, same shape.
+    const tickwave::DecodedSound left = mixedDown("click_left_48k.ogg");
+    CHECK(left.samples.size() == expected.size());
+    CHECK(correlation(left.samples, expected) > 0.99);
+    float peak = 0.0f;
+    for (const float x : left.samples) {
+        peak = std::fmax(peak, std::fabs(x));
+    }
+    CHECK(peak > 0.22f && peak < 0.28f);  // half of about 0.496
+}
+
+void testMixDownLeavesMonoAlone() {
+    const auto bytes = readFixture("click_mono_48k.ogg");
+    const auto a = tickwave::decodeOgg(bytes.data(), bytes.size());
+    const auto b = tickwave::decodeOgg(bytes.data(), bytes.size(), tickwave::Channels::MixDown);
+    CHECK(a.samples == b.samples);
+}
+
+void testThreeChannelsAreAlwaysRejected() {
+    const auto bytes = readFixture("click_3ch_48k.ogg");
+    CHECK(throwsInvalid(bytes));
+    bool threw = false;
+    try {
+        (void)tickwave::decodeOgg(bytes.data(), bytes.size(), tickwave::Channels::MixDown);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    CHECK(threw);
+}
+
+void testLoadReadsAFileAndMixesItDown() {
+    const std::string path = std::string(TICKWAVE_TEST_DATA) + "/click_left_48k.ogg";
+    const std::shared_ptr<const tickwave::DecodedSound> fromFile = tickwave::load(path.c_str());
+    const auto bytes = readFixture("click_left_48k.ogg");
+    const std::shared_ptr<const tickwave::DecodedSound> fromBytes = tickwave::load(bytes.data(), bytes.size());
+    CHECK(fromFile != nullptr && fromBytes != nullptr);
+    CHECK(fromFile->sampleRate == 48000);
+    CHECK(fromFile->samples == fromBytes->samples);
+    CHECK(fromFile->samples == mixedDown("click_left_48k.ogg").samples);
+}
+
+void testLoadRejectsWhatDecodeOggRejects() {
+    auto throws = [](auto f) {
+        try {
+            f();
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    const std::string missing = std::string(TICKWAVE_TEST_DATA) + "/no_such_file.ogg";
+    CHECK(throws([&] { (void)tickwave::load(missing.c_str()); }));
+    CHECK(throws([] { (void)tickwave::load(static_cast<const char*>(nullptr)); }));
+    const auto three = readFixture("click_3ch_48k.ogg");
+    CHECK(throws([&] { (void)tickwave::load(three.data(), three.size()); }));
+    const std::vector<unsigned char> junk = {'n', 'o', 't', ' ', 'o', 'g', 'g'};
+    CHECK(throws([&] { (void)tickwave::load(junk.data(), junk.size()); }));
+}
+
 }  // namespace
 
 int main() {
@@ -148,6 +223,11 @@ int main() {
     testEmptyInputIsRejected();
     testNotOggIsRejected();
     testCutHeadersAreRejected();
+    testMixDownAveragesTheTwoChannels();
+    testMixDownLeavesMonoAlone();
+    testThreeChannelsAreAlwaysRejected();
+    testLoadReadsAFileAndMixesItDown();
+    testLoadRejectsWhatDecodeOggRejects();
 
     if (failures == 0) {
         std::printf("All tickwave_ogg tests passed\n");

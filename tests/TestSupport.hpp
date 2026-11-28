@@ -8,6 +8,7 @@
 #include "tickwave/Metronome.hpp"
 #include "tickwave/Pattern.hpp"
 #include "tickwave/Preset.hpp"
+#include "tickwave/SoundSet.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -29,17 +30,14 @@ inline int failures = 0;
 
 constexpr std::int64_t T = 720720;  // ticks per beat
 
-// 1000 Hz, 30 ms clicks: each click is 30 frames long, and at 60 BPM a beat is 1000 frames.
-inline tickwave::ClickConfig slowClickConfig() {
-    tickwave::ClickConfig c;
-    c.sampleRate = 1000;
-    c.lengthMs = 30.0f;
-    return c;
+// The default sound at 1000 Hz: each click is 30 frames long, and at 60 BPM a beat is 1000 frames.
+inline tickwave::SoundSet slowSound() {
+    return tickwave::defaultSoundSet(1000);
 }
 
 // Sets sound, pattern and tempo on a metronome (sound at 1000 Hz).
 inline void configure(tickwave::Metronome& m, const char* pattern, int bpm) {
-    m.setSound(slowClickConfig());
+    m.setSound(slowSound());
     m.setPattern(tickwave::Pattern::parse(pattern));
     m.setTempo(tickwave::bpm(bpm));
 }
@@ -84,13 +82,19 @@ inline void renderDiscard(tickwave::Metronome& m, std::size_t total) {
 }
 
 inline const tickwave::ClickLibrary& reference() {
-    static const tickwave::ClickLibrary lib(slowClickConfig());
+    static const tickwave::ClickLibrary lib(slowSound());
     return lib;
+}
+
+// Sample `i` of the click `type`, alone, as render() writes it: with its sound's gain.
+inline float played(const tickwave::ClickLibrary& lib, tickwave::ClickType type, std::size_t i,
+                    std::size_t version = 0) {
+    return lib.getGain(type) * lib.getSamples(type, version)[i];
 }
 
 // The click `type`, alone, starts at `frame`: its second sample is there.
 inline bool clickAt(const std::vector<float>& out, std::size_t frame, tickwave::ClickType type) {
-    return frame + 1 < out.size() && out[frame + 1] == reference().getSamples(type)[1];
+    return frame + 1 < out.size() && out[frame + 1] == played(reference(), type, 1);
 }
 
 // Something sounds at `frame + 1`.

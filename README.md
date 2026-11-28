@@ -1,7 +1,8 @@
 # tickwave
 
-Librería C++20 para el metrónomo de la app. Sintetiza los sonidos del clic (acento, pulso,
-subdivisión y silencio) como PCM mono y los reproduce en los tiempos del tempo y del compás.
+Librería C++20 para el metrónomo de la app. Prepara los sonidos del clic (acento, pulso y
+subdivisión) a partir de sonidos grabados, con su tono y su corte, y los reproduce como PCM mono
+en los tiempos del tempo y del compás. Sin sonidos, toca unos clics sintetizados en el código.
 El núcleo (`tickwave`) solo usa Signalsmith Stretch, copiado en `third_party/`, para cambiar el
 tono de un sonido sin cambiar su duración (ver *Cambiar el tono*) y para acortarlo sin cortarlo
 (ver *Un solo canal*). La pieza opcional
@@ -45,23 +46,27 @@ met.stop();
   `setTempoPercent(90)` suenan a 123,3 BPM. Se aplica en el **siguiente clic**, y cada cambio
   de tempo se vuelve a escalar con el porcentaje activo. `getTempoAfterPercent()` da el tempo que
   suena; puede pasar del máximo de la app, pero no de 900 BPM.
-- `setSound` define el sonido y se aplica en el siguiente `play()`. Lo prepara en ese momento,
-  con todas sus duraciones (ver *Un solo canal*), así que `play()` no espera; un sonido no válido
-  lanza `std::invalid_argument` y deja el que había. Hoy recibe los parámetros de
-  un clic sintetizado (`ClickConfig`). Con
-  [ADR-0028](../docs/adr/0028-sound-reaches-tickwave-decoded.md) y
-  [ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md) recibirá los sonidos ya
-  decodificados, cada uno con su tono y su corte, en una sola llamada, y los preparará antes de
-  `play()`, desde el hilo de carga:
+- `setSound` recibe el sonido en un `SoundSet`: la frecuencia de la salida y, para cada tipo de
+  clic, el sonido decodificado, su tono, su ganancia y su corte
+  ([ADR-0028](../docs/adr/0028-sound-reaches-tickwave-decoded.md),
+  [ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md)). Lo que no se pone queda como
+  se grabó (`kC4Hz`), entero (`lengthMs = 0`) y con ganancia 1:
 
   ```cpp
   met.setSound({
-      .sampleRate  = 48000,
+      .sampleRate  = 48000,                                                        // la de la salida
       .accent      = { .sample = tickwave::load("clave.ogg"), .hz = 523.25f },     // una octava arriba
       .beat        = { .sample = tickwave::load("wittner.ogg"), .lengthMs = 60 },  // cortado a 60 ms
       .subdivision = { .sample = tickwave::load("hihat.ogg") },                    // como se grabó
-  });
+  });                                                                              // suena en el siguiente play()
   ```
+
+  Lo prepara en ese momento: cambia el tono (`shiftPitch`), lo pasa a la frecuencia de la salida
+  (un sinc con ventana, que filtra lo que se plegaría) y lo corta con un fundido de 2 ms; después
+  hace todas sus duraciones (ver *Un solo canal*). Lo que no cambió desde la última vez no se
+  vuelve a hacer. Se llama desde el hilo de carga, también mientras se llama a `play()`, que toma
+  el último sonido preparado del todo, así que Play no espera. Un sonido no válido lanza
+  `std::invalid_argument` y deja el que había. Sin `setSound()`, suena `defaultSoundSet()`.
 - `setCountIn` define la cuenta atrás y se aplica en el siguiente `play()`:
   `setCountIn(CountInUnit::Bars, 2)` o `setCountIn(CountInUnit::Beats, 4)`, de 1 a 99.
   `setCountIn(false)` la apaga y `setCountIn(true)` la vuelve a encender con el mismo valor.
@@ -77,12 +82,38 @@ met.stop();
 - `play()` empieza siempre desde el principio, también en pausa. `pause()` congela la
   posición: los clics que sonaban terminan y no suena nada nuevo. `resume()` sigue desde ahí,
   sin cuenta atrás. `stop()` termina la sesión.
+- `setMasterVolume(0..150)` es el volumen maestro y `setMixerFader(tipo, 0..150)` el de cada tipo
+  de clic. Se aplican en el siguiente bloque, con una rampa de 5 ms para que no se oiga un
+  chasquido. El silencio de la app es el volumen a 0: `render()` sigue, y las marcas también.
+- Si varios sonidos suenan a la vez, se suman. Al final de cada bloque, un limitador suave deja la
+  salida en ±1,0: por debajo de 0,9 no toca nada, y por encima la curva hacia 1,0 sin pasarlo.
+- `setTempoAt(tempo, pulso)` es el paso del speed trainer: el tempo base cambia en el primer clic
+  de ese pulso, contado desde el compás 1, como hace `setTempo()`, y escribe su marca.
+  `cancelTempoAt()` lo retira. La app decide qué tempo y cuándo; tickwave, que caiga en ese pulso
+  ([ADR-0022](../docs/adr/0022-speed-trainer-split-app-engine.md)).
 - `play()` y `stop()` no pueden llamarse a la vez que `render()`; los ajustes, `startPreset`,
-  `pause()` y `resume()` sí. `marks()` se llama desde cualquier hilo.
-- Si varios sonidos suenan a la vez, se suman. La suma puede pasar de 1,0: el limitador que la
-  dejará en ±1,0 todavía no existe (C5 en la referencia).
+  `setTempoAt`, `pause()`, `resume()` y `preview()` sí. `setSound()` y `savePrepared()` se llaman
+  desde cualquier hilo menos el de audio. `marks()` e `isPreviewing()`, desde cualquiera.
 
-La referencia completa de propiedades y métodos está en [docs/PROPERTIES-1.md](docs/PROPERTIES-1.md).
+La referencia completa de propiedades y métodos está en [docs/PROPERTIES.md](docs/PROPERTIES.md)
+(en español, [docs/PROPERTIES-ES.md](docs/PROPERTIES-ES.md)).
+
+## Escucha previa
+
+Con el metrónomo parado, `preview(sonido, tipo)` hace sonar una vez un sonido de un `SoundSet`,
+para oír lo que se ajusta, y `previewSet(sonido)` los tres seguidos, a 250 ms
+([ADR-0023](../docs/adr/0023-previews-only-while-stopped.md)):
+
+```cpp
+tickwave::SoundSet probando = met.getSound();
+probando.accent.hz = 600.0f;
+met.preview(probando, tickwave::ClickType::Accent);  // suena ya; getSound() no cambia
+```
+
+- Sale por `render()`: le afectan el volumen, el fader de su sonido y el limitador. Mientras
+  `isPreviewing()` sea `true`, la salida llama a `render()` aunque el metrónomo esté parado.
+- Sonando o en pausa devuelve `false` y no hace nada. Una nueva corta a la que suena, y `play()`
+  también. No escribe marcas.
 
 ## Presets dentro de una sesión
 
@@ -154,8 +185,9 @@ Clave, 362 ms: versiones de 362, 181, 91, 45, 23, 11, 6 y 3 ms
   `render()` solo elige una y la copia; no reserva memoria.
 - tickwave no escribe en disco, pero la app puede guardar el sonido preparado entre un arranque
   y el siguiente ([ADR-0038](../docs/adr/0038-prepared-sound-kept-between-launches.md)): `savePrepared()` se lo da como bytes, y al arrancar
-  `setSound(set, guardado)` los usa si salieron de ese mismo sonido, o lo prepara de nuevo. **No
-  existe todavía.**
+  `setSound(set, guardado)` los usa si salieron de ese mismo sonido, o lo prepara de nuevo. Los
+  bytes llevan una huella (FNV-1a de 64 bits) de todo lo que lee la preparación y de
+  `kPrepareVersion`, y un CRC-32; unos bytes cortados, dañados o de otro sonido nunca lanzan.
 
   ```cpp
   std::vector<std::uint8_t> guardado = leerArchivo(cache / "prepared.bin");  // vacío si no hay
@@ -183,7 +215,7 @@ tickwave::DecodedSound agudo = tickwave::shiftPitch(wittner, 523.25f);   // una 
 - Hacia arriba el tono es exacto; hacia abajo, menos cuanto más grave queda: hasta 70 cents tres
   octavas abajo.
 - A `kC4Hz` devuelve el sonido sin tocar.
-- Hoy el rango del código todavía es 200 – 4 000 Hz; pasará a C1 – C7 (32,70 – 2 093 Hz).
+- El rango va de C1 a C7: `kMinPitchHz` (32,70 Hz) a `kMaxPitchHz` (2 093 Hz).
 - Signalsmith Stretch: commits, SHA-256 y cómo actualizarlo en
   [third_party/signalsmith/README.md](third_party/signalsmith/README.md).
 
@@ -202,17 +234,16 @@ tickwave::DecodedSound s = tickwave::decodeOgg(bytes.data(), bytes.size());
 // s.samples: un float por frame, tan largo como dice el archivo
 ```
 
-- Lanza `std::invalid_argument` si no es un OGG Vorbis o si no es mono.
+- Lanza `std::invalid_argument` si no es un OGG Vorbis, si tiene más de dos canales o si es
+  estéreo. Con `decodeOgg(datos, tamaño, tickwave::Channels::MixDown)` un estéreo sale como la
+  media de sus dos canales, para *My sounds*.
 - Un archivo cortado dentro del audio no se detecta: se decodifica hasta donde llega.
 - Suena igual que el original salvo la pérdida de la compresión: en el test, el clic decodificado
   tiene la misma longitud y empieza en el mismo frame, con una correlación de 0,999.
-- Que el `Metronome` toque estas muestras todavía no existe. Está decidido cómo: la app se las
-  pasa en un `SoundSet` a `setSound()`, que las prepara
-  ([ADR-0028](../docs/adr/0028-sound-reaches-tickwave-decoded.md), §5.2 de la referencia).
-- `load()`, todavía no existe, hará en un paso lo que la app necesita: `load("clave.ogg")` lee el
-  archivo, lo decodifica, lo pasa a mono si es estéreo y lo devuelve listo para `.sample`. En
-  Android, donde los sonidos van dentro del APK y no tienen ruta, se usa con los bytes:
-  `load(bytes, size)` ([ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md)).
+- `load()` hace en un paso lo que la app necesita: `load("clave.ogg")` lee el archivo, lo
+  decodifica, lo pasa a mono si es estéreo y lo devuelve listo para `.sample`. En Android, donde
+  los sonidos van dentro del APK y no tienen ruta, se usa con los bytes: `load(bytes, size)`
+  ([ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md)).
 - stb_vorbis: versión, commit y cómo actualizarlo en
   [third_party/stb_vorbis/README.md](third_party/stb_vorbis/README.md).
 
@@ -226,6 +257,14 @@ target_link_libraries(mi_app PRIVATE tickwave tickwave_ogg)
 cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure
+```
+
+Los tests que llaman desde dos hilos (sonido, escucha previa, marcas) se pasan además con
+ThreadSanitizer, y todos con AddressSanitizer y UBSan, en otra carpeta:
+
+```sh
+cmake -S . -B build-tsan -DTICKWAVE_SANITIZE=thread && cmake --build build-tsan && ctest --test-dir build-tsan
+cmake -S . -B build-asan -DTICKWAVE_SANITIZE=address,undefined && cmake --build build-asan && ctest --test-dir build-asan
 ```
 
 ## Nota sobre la arquitectura

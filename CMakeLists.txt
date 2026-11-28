@@ -5,8 +5,16 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# A sanitizer for every target, to run the tests under it: thread (the tests that call from two
+# threads, TESTING §3), address or undefined. Off by default.
+set(TICKWAVE_SANITIZE "" CACHE STRING "Sanitizer to build with: thread, address, undefined, or empty")
+if(TICKWAVE_SANITIZE)
+    add_compile_options(-fsanitize=${TICKWAVE_SANITIZE} -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=${TICKWAVE_SANITIZE})
+endif()
+
 add_library(tickwave STATIC src/ClickLibrary.cpp src/FitLength.cpp src/Metronome.cpp src/Pattern.cpp
-    src/PitchShift.cpp)
+    src/PitchShift.cpp src/Resample.cpp src/SoundSet.cpp)
 target_include_directories(tickwave PUBLIC include)
 # Signalsmith Stretch: header-only, copied as is (third_party/signalsmith/README.md). SYSTEM, so
 # tickwave's strict warnings do not apply to code that is not ours. PitchShift.cpp and FitLength.cpp
@@ -66,6 +74,42 @@ add_executable(tickwave_one_channel_tests tests/OneChannelTest.cpp)
 target_link_libraries(tickwave_one_channel_tests PRIVATE tickwave)
 target_compile_options(tickwave_one_channel_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME one_channel COMMAND tickwave_one_channel_tests)
+
+# The sound: SoundSet, setSound() and its preparation (ADR-0028 to ADR-0031).
+add_executable(tickwave_sound_tests tests/SoundTest.cpp)
+target_link_libraries(tickwave_sound_tests PRIVATE tickwave Threads::Threads)
+target_compile_options(tickwave_sound_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME sound COMMAND tickwave_sound_tests)
+
+# The master volume, the mixer and the limiter (ENGINE §5).
+add_executable(tickwave_mix_tests tests/MixTest.cpp)
+target_link_libraries(tickwave_mix_tests PRIVATE tickwave)
+target_compile_options(tickwave_mix_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME mix COMMAND tickwave_mix_tests)
+
+# Previews, only while stopped (ADR-0023).
+add_executable(tickwave_preview_tests tests/PreviewTest.cpp)
+target_link_libraries(tickwave_preview_tests PRIVATE tickwave Threads::Threads)
+target_compile_options(tickwave_preview_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME preview COMMAND tickwave_preview_tests)
+
+# The prepared sound kept between launches (ADR-0038).
+add_executable(tickwave_saved_sound_tests tests/SavedSoundTest.cpp)
+target_link_libraries(tickwave_saved_sound_tests PRIVATE tickwave)
+target_compile_options(tickwave_saved_sound_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME saved_sound COMMAND tickwave_saved_sound_tests)
+
+# The speed trainer's step, setTempoAt (ADR-0022).
+add_executable(tickwave_tempo_step_tests tests/TempoStepTest.cpp)
+target_link_libraries(tickwave_tempo_step_tests PRIVATE tickwave)
+target_compile_options(tickwave_tempo_step_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME tempo_step COMMAND tickwave_tempo_step_tests)
+
+# 10 000 blocks with everything that can change while render() runs, and no allocation (R2).
+add_executable(tickwave_allocation_tests tests/AllocationTest.cpp)
+target_link_libraries(tickwave_allocation_tests PRIVATE tickwave)
+target_compile_options(tickwave_allocation_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME allocation COMMAND tickwave_allocation_tests)
 
 add_executable(tickwave_ogg_tests tests/OggDecoderTest.cpp)
 target_link_libraries(tickwave_ogg_tests PRIVATE tickwave_ogg)

@@ -17,3 +17,7 @@ encode() {
 encode "aevalsrc=exprs=$CLICK:s=48000:d=0.03" click_mono_48k.ogg
 encode "aevalsrc=exprs=$CLICK:s=44100:d=0.03" click_mono_44k.ogg
 encode "aevalsrc=exprs=$CLICK|$CLICK:s=48000:d=0.03" click_stereo_48k.ogg
+# El clic solo en el canal izquierdo: mezclado a mono es la mitad del clic.
+encode "aevalsrc=exprs=$CLICK|0:s=48000:d=0.03" click_left_48k.ogg
+# Tres canales (distribución 3.0, que Vorbis admite): se rechaza siempre.
+encode "aevalsrc=exprs=${CLICK}|${CLICK}|${CLICK}:s=48000:d=0.03:c=3.0" click_3ch_48k.ogg

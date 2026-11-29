@@ -4,7 +4,7 @@ A list of every property the audio engine needs to meet the requirements of the 
 project, and of the methods through which `tickwave` offers them today. It is the reference for
 designing `tickwave` until it covers the whole engine.
 
-The library has three objects, two data types and one helper function, and two optional pieces:
+The library has three objects, two data types and two helper functions, and two optional pieces:
 `tickwave_ogg`, two functions, and `tickwave_sync`, two functions:
 
 | Object | Header | Responsibility |
@@ -141,7 +141,7 @@ tickwave: it owns the audio thread, calls `render` on each block, turns those fr
 takes them to the speaker (ENGINE §6). What is only the output's is not in this
 list, because the engine does not use it:
 
-- the buffer (`audioBufferProfile`), which is chosen at start and never changes during
+- the buffer (`audio_buffer_profile`), which is chosen at start and never changes during
   playback, and the hint to make it bigger (`buffer_hint_shown`): ENGINE §6, PREFERENCES
   *Audio buffer*;
 - underruns, which the output reads every second with `getXRunCount()` where Oboe counts them (ENGINE §6, and §12 here);
@@ -247,7 +247,7 @@ one is still the tempo's.
 | `customBeatLengthMs` | Cut of the custom sound's beat, same as `customAccentLengthMs` | Float, ms (`ClickSound.lengthMs`) | `0` | `0`, or 5 – 2 000 | SN-2 | Start (C2) | Yes | Yes |
 | `customSubdivisionLengthMs` | Cut of the custom sound's subdivision, same as `customAccentLengthMs` | Float, ms (`ClickSound.lengthMs`) | `0` | `0`, or 5 – 2 000 | SN-2 | Start (C2) | Yes | Yes |
 | `clickGain[accent, beat, subdivision]` | Gain of each sound type | Float, linear (`ClickSound.gain`) | `1.0`; in the default set, `1.0`, `0.7` and `0.45` (tickwave's values; no document sets them) | 0 – 1+ | DOMAIN §5 (`gain` field), SN-3 | Start (goes in the `SoundSet`, ADR-0018) | Yes | Yes: applied when mixing, not when preparing, so a change of gain prepares nothing again |
-| `attackMs` | Initial rise of the synthesized click. Since ADR-0028 it only exists in the default set: a recorded sound starts on its first frame, resampling does not move it and the pitch change moves it less than 2 ms (0.38 ms measured, ADR-0030) | Float, ms | 1 (tickwave's own) | ≥ 0 | EN-6 (first click whole) | Start | Only in `defaultSoundSet()` | Yes (`attackMs`); not in the documentation |
+| `attackMs` | Initial rise of the synthesized click. Since ADR-0028 it only exists in the default set: a recorded sound starts on its first frame, resampling does not move it and the pitch change moves it less than 2 ms (0.38 ms measured, ADR-0030) | Float, ms | 1 (tickwave's own) | ≥ 0 | EN-6 (first click whole) | Start | Only in `defaultSoundSet()` | Yes (`attackMs`, ADR-0028 item 5) |
 | `masterVolume` | Master volume: the final gain of each block | Int, % | 100 | 0 – 150 | SN-4, DOMAIN §6, UI-SPEC §4.2 | Block, with a short ramp (rules, below) | Yes (master gain, ENGINE §5) | Yes (`setMasterVolume`) |
 | `mixerFader[accent, beat, subdivision]` | Mix of each sound type | Int, %, per sound | 100 each | 0 – 150 | SN-3, UI-SPEC §4.2 | Block, with the same ramp | Yes | Yes (`setMixerFader`); not to the count-in's clicks, which only the master volume reaches (C7) |
 | `limiter` | Soft limiter: the output never goes past ±1.0 | Output ceiling, 1.0 | — | The output never goes past ±1.0 | ENGINE §5, TESTING §3 (150 % without going over) | Block | Yes | Yes: as it is up to 0.9 (`kLimiterKnee`); above it, bent along a tanh towards 1.0, never past it. A NaN comes out as 0 |
@@ -423,7 +423,7 @@ Rules (ENGINE §9, §10):
   there is a pending preset (§7.1). `stop()` also writes an `Ended` mark, where it stops.
 
 The screen states (`IDLE`, `COUNT_IN`, `PLAYING`, `PAUSED`, UI-SPEC §3), what is left of the
-count-in and what is kept after stopping (`keepCountersAfterStop`) are worked out by the render
+count-in and what is kept after stopping (`keep_counters_after_stop`) are worked out by the render
 from the marks (ENGINE §7).
 
 The actions that change `state` are methods: `play()`, `pause()`, `resume()` and `stop()` (§13.1).
@@ -1263,6 +1263,17 @@ cell of the pattern in force, and `positionAt` keeps the position before it unti
 its own mark (§10, §10.1). The engine's own position, for a pause or a stop, does not pass it
 either. `tests/SyncTest.cpp` checks every frame: slower, much slower, in a count-in, fewer cells, a
 step down, several changes before one click, a change withdrawn and a pause.
+
+**C21. Putting in use a sound prepared elsewhere (the web). Pending.**
+On the web the sound is prepared in a Web Worker, with a second copy of tickwave, which sends the
+AudioWorklet the bytes of `savePrepared()` ([ADR-0040](../../docs/adr/0040-web-app-lit-typescript-tickwave-in-audioworklet.md)
+item 4). The worklet's `Metronome` can take them only with `setSound(set, saved)` (§5.2), which
+needs the `SoundSet`, decoded, to work out the fingerprint: in the worklet that costs the time of
+several blocks, about 2.7 ms each. ADR-0040 asks tickwave for one more method before the web is
+built: one that puts the bytes in use without the `SoundSet`, checking only that they are whole,
+while the Worker checks the fingerprint. To decide with it: what `getSound()` returns then, with
+no `SoundSet` in the worklet, and where `preview()` and `previewSet()` take their sound from.
+Android and iOS prepare on a thread of the same process and need none of this.
 
 ---
 

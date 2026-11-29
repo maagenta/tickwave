@@ -4,7 +4,7 @@ Lista de todas las propiedades que el motor de audio necesita para cumplir los r
 del proyecto `metronomy`, y de los métodos con los que `tickwave` las ofrece hoy. Es la
 referencia para diseñar `tickwave` hasta que cubra el motor completo.
 
-La librería tiene tres objetos, dos tipos de datos y una función de apoyo, y dos piezas opcionales:
+La librería tiene tres objetos, dos tipos de datos y dos funciones de apoyo, y dos piezas opcionales:
 `tickwave_ogg`, dos funciones, y `tickwave_sync`, dos funciones:
 
 | Objeto | Cabecera | Responsabilidad |
@@ -141,7 +141,7 @@ es tickwave: tiene el hilo de audio, llama a `render` en cada bloque, pasa esos 
 los lleva al altavoz (ENGINE §6). Lo que es solo suyo no está en esta
 lista, porque el motor no lo usa:
 
-- el búfer (`audioBufferProfile`), que se elige al arrancar y nunca cambia durante la
+- el búfer (`audio_buffer_profile`), que se elige al arrancar y nunca cambia durante la
   reproducción, y la sugerencia de agrandarlo (`buffer_hint_shown`): ENGINE §6, PREFERENCES
   *Audio buffer*;
 - los underruns, que la salida lee cada segundo con `getXRunCount()` donde Oboe los cuenta (ENGINE §6, y §12 aquí);
@@ -246,7 +246,7 @@ la del tempo.
 | `customBeatLengthMs` | Corte del pulso del sonido propio, igual que `customAccentLengthMs` | Float, ms (`ClickSound.lengthMs`) | `0` | `0`, o 5 – 2 000 | SN-2 | Inicio (C2) | Sí | Sí |
 | `customSubdivisionLengthMs` | Corte de la subdivisión del sonido propio, igual que `customAccentLengthMs` | Float, ms (`ClickSound.lengthMs`) | `0` | `0`, o 5 – 2 000 | SN-2 | Inicio (C2) | Sí | Sí |
 | `clickGain[accent, beat, subdivision]` | Ganancia de cada tipo de sonido | Float, lineal (`ClickSound.gain`) | `1.0`; en el set por defecto, `1.0`, `0.7` y `0.45` (valores de tickwave; ningún documento los fija) | 0 – 1+ | DOMAIN §5 (campo `gain`), SN-3 | Inicio (va en el `SoundSet`, ADR-0018) | Sí | Sí: se aplica al mezclar, no al preparar, así que un cambio de ganancia no vuelve a preparar nada |
-| `attackMs` | Subida inicial del clic sintetizado. Desde ADR-0028 solo existe en el set por defecto: un sonido grabado empieza en su primer frame, el remuestreo no lo mueve y el cambio de tono lo mueve menos de 2 ms (0,38 ms medido, ADR-0030) | Float, ms | 1 (propio de tickwave) | ≥ 0 | EN-6 (primer clic íntegro) | Inicio | Solo en `defaultSoundSet()` | Sí (`attackMs`); no está en la documentación |
+| `attackMs` | Subida inicial del clic sintetizado. Desde ADR-0028 solo existe en el set por defecto: un sonido grabado empieza en su primer frame, el remuestreo no lo mueve y el cambio de tono lo mueve menos de 2 ms (0,38 ms medido, ADR-0030) | Float, ms | 1 (propio de tickwave) | ≥ 0 | EN-6 (primer clic íntegro) | Inicio | Solo en `defaultSoundSet()` | Sí (`attackMs`, ADR-0028 punto 5) |
 | `masterVolume` | Volumen maestro: la ganancia final de cada bloque | Int, % | 100 | 0 – 150 | SN-4, DOMAIN §6, UI-SPEC §4.2 | Bloque, con una rampa corta (reglas, abajo) | Sí (ganancia maestra, ENGINE §5) | Sí (`setMasterVolume`) |
 | `mixerFader[accent, beat, subdivision]` | Mezcla de cada tipo de sonido | Int, %, por sonido | 100 cada uno | 0 – 150 | SN-3, UI-SPEC §4.2 | Bloque, con la misma rampa | Sí | Sí (`setMixerFader`); no a los clics de la cuenta atrás, a los que solo llega el volumen maestro (C7) |
 | `limiter` | Limitador suave: la salida nunca pasa de ±1,0 | Tope de salida, 1.0 | — | La salida nunca pasa de ±1,0 | ENGINE §5, TESTING §3 (150 % sin pasarse) | Bloque | Sí | Sí: hasta 0,9 (`kLimiterKnee`) la deja como está; por encima, la curva con una tanh hacia 1,0, sin pasarlo nunca. Un NaN sale como 0 |
@@ -421,7 +421,7 @@ Reglas (ENGINE §9, §10):
   haya un preset pendiente (§7.1). `stop()` también escribe una marca `Ended`, donde para.
 
 Los estados de la pantalla (`IDLE`, `COUNT_IN`, `PLAYING`, `PAUSED`, UI-SPEC §3), lo que falta de
-la cuenta atrás y lo que se conserva al parar (`keepCountersAfterStop`) los calcula el render con
+la cuenta atrás y lo que se conserva al parar (`keep_counters_after_stop`) los calcula el render con
 las marcas (ENGINE §7).
 
 Las acciones que cambian `state` son métodos: `play()`, `pause()`, `resume()` y `stop()` (§13.1).
@@ -1260,6 +1260,17 @@ hasta que el clic escribe su propia marca (§10, §10.1). La posición del propi
 o un stop, tampoco la pasa. `tests/SyncTest.cpp` lo comprueba en cada frame: más lento, mucho más
 lento, en una cuenta atrás, menos celdas, un paso hacia abajo, varios cambios antes de un clic, un
 cambio retirado y una pausa.
+
+**C21. Poner en uso un sonido preparado en otro sitio (la web). Pendiente.**
+En la web el sonido se prepara en un Web Worker, con una segunda copia de tickwave, que manda al
+AudioWorklet los bytes de `savePrepared()` ([ADR-0040](../../docs/adr/0040-web-app-lit-typescript-tickwave-in-audioworklet.md)
+punto 4). El `Metronome` del worklet solo puede tomarlos con `setSound(set, saved)` (§5.2), que
+necesita el `SoundSet`, decodificado, para calcular la huella: en el worklet eso cuesta el tiempo de
+varios bloques, de unos 2,7 ms cada uno. ADR-0040 pide a tickwave un método más antes de construir
+la web: uno que ponga en uso los bytes sin el `SoundSet`, comprobando solo que están enteros,
+mientras el Worker comprueba la huella. Hay que decidir con él qué devuelve entonces `getSound()`,
+sin `SoundSet` en el worklet, y de dónde toman su sonido `preview()` y `previewSet()`. Android e
+iOS preparan en un hilo del mismo proceso y no necesitan nada de esto.
 
 ---
 

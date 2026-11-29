@@ -277,6 +277,8 @@ tickwave::DecodedSound s = tickwave::decodeOgg(bytes.data(), bytes.size());
   ([ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md)).
 - stb_vorbis: versión, commit y cómo actualizarlo en
   [third_party/stb_vorbis/README.md](third_party/stb_vorbis/README.md).
+- Los sonidos grabados que trae la app para el sonido propio están en `sounds/`, en dos grupos,
+  con el nombre del que sale su id: ver [sounds/README.md](sounds/README.md). tickwave no los usa.
 
 ```cmake
 target_link_libraries(mi_app PRIVATE tickwave tickwave_ogg)

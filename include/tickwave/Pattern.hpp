@@ -30,8 +30,15 @@ public:
     static constexpr std::uint8_t kBeatBit = 2;
     static constexpr std::uint8_t kSubdivisionBit = 4;
 
-    // Default: [a, b, b, b].
-    Pattern() noexcept;
+    // Default: [a, b, b, b]. Here in the header, so that a Mark can be made with no more than
+    // the headers, as tickwave_sync is built (ADR-0045).
+    Pattern() noexcept {
+        beats_ = 4;
+        cells_[0].bits[0] = kAccentBit;
+        cells_[1].bits[0] = kBeatBit;
+        cells_[2].bits[0] = kBeatBit;
+        cells_[3].bits[0] = kBeatBit;
+    }
 
     // Throws std::invalid_argument if the text is not a valid pattern.
     static Pattern parse(const std::string& text);

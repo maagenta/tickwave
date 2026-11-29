@@ -46,14 +46,6 @@ std::uint8_t readGroup(const std::string& text, std::size_t& i) {
 
 }  // namespace
 
-Pattern::Pattern() noexcept {
-    beats_ = 4;
-    cells_[0].bits[0] = kAccentBit;
-    cells_[1].bits[0] = kBeatBit;
-    cells_[2].bits[0] = kBeatBit;
-    cells_[3].bits[0] = kBeatBit;
-}
-
 Pattern Pattern::parse(const std::string& text) {
     Pattern p;
     p.beats_ = 0;

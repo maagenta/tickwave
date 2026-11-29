@@ -5,7 +5,7 @@ del proyecto `metronomy`, y de los métodos con los que `tickwave` las ofrece ho
 referencia para diseñar `tickwave` hasta que cubra el motor completo.
 
 La librería tiene tres objetos, dos tipos de datos y una función de apoyo, y dos piezas opcionales:
-`tickwave_ogg`, dos funciones, y `tickwave_sync`, dos funciones todavía por escribir:
+`tickwave_ogg`, dos funciones, y `tickwave_sync`, dos funciones:
 
 | Objeto | Cabecera | Responsabilidad |
 |---|---|---|
@@ -17,7 +17,7 @@ La librería tiene tres objetos, dos tipos de datos y una función de apoyo, y d
 | `tickwave::fitLength` | `include/tickwave/FitLength.hpp` | **Cuánto dura**: acorta un sonido sin cambiar su tono, con el golpe intacto y el resto comprimido con Signalsmith Stretch. La usa `ClickLibrary` para hacer las duraciones de cada sonido ([ADR-0037](../../docs/adr/0037-one-channel-sounds-prepared-in-lengths.md), §13.3). **Existe**, con sus tests. |
 | `tickwave::shiftPitch` | `include/tickwave/PitchShift.hpp` | **A qué tono suena**: cambia el tono de un sonido sin cambiar su duración, con Signalsmith Stretch, copiado en `third_party/signalsmith/`. La usa `setSound()` al preparar el sonido ([ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md), §13.3). **Existe**, con sus tests. |
 | `tickwave::decodeOgg`, `tickwave::load` | `include/tickwave/OggDecoder.hpp` (librería `tickwave_ogg`) | **De dónde sale el sonido**: convierte un archivo Ogg Vorbis en muestras mono, al cargar. `load()` lo lee de una ruta o de unos bytes y lo devuelve listo para un `SoundSet`; el `Metronome` no las usa ([ADR-0026](../../docs/adr/0026-sound-sets-ogg-vorbis.md), [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md), §13.3). |
-| `tickwave::markAt`, `tickwave::positionAt` | `include/tickwave/Sync.hpp` (librería `tickwave_sync`) | **Dónde va la música**: con las marcas y un frame, el compás, el pulso y la celda que suenan ahí, para quien sigue el sonido (§10.1, [ADR-0045](../../docs/adr/0045-tickwave-sync-says-where-the-music-is.md)). No suena; el `Metronome` no las usa. **No implementado.** |
+| `tickwave::markAt`, `tickwave::positionAt` | `include/tickwave/Sync.hpp` (librería `tickwave_sync`) | **Dónde va la música**: con las marcas y un frame, el compás, el pulso y la celda que suenan ahí, para quien sigue el sonido (§10.1, [ADR-0045](../../docs/adr/0045-tickwave-sync-says-where-the-music-is.md)). No suena; el `Metronome` no las usa. **Existe**, con sus tests. |
 
 Las propiedades están en §1 a §9, lo que el motor publica (las marcas) en §10, dónde va la música en un frame (`tickwave_sync`) en
 §10.1, y los métodos en §13.
@@ -90,7 +90,7 @@ Son fijas. El motor depende de ellas, y cambiarlas cambia el formato.
 
 | Constante | Descripción | Valor | Origen | En tickwave | Implementado |
 |---|---|---|---|---|---|
-| `kTicksPerBeat` | Ticks por pulso; cada clic cae en un tick entero con 1–16 subdivisiones. En ENGINE §4.1 se llama `TICKS_PER_BEAT` | 720720 (= mín. común múltiplo de 1…16) | ADR-0003, DOMAIN §4 | Sí | Sí (`src/Metronome.cpp`, privada) |
+| `kTicksPerBeat` | Ticks por pulso; cada clic cae en un tick entero con 1–16 subdivisiones. En ENGINE §4.1 se llama `TICKS_PER_BEAT` | 720720 (= mín. común múltiplo de 1…16) | ADR-0003, DOMAIN §4 | Sí | Sí (`include/tickwave/Mark.hpp`, pública: los ticks de una marca se leen con ella) |
 | Frecuencia máxima de muestreo | Tope que `ticksToFrames` soporta sin desbordar; no hay constante con nombre | 192 000 Hz | ENGINE §4.2 (el paso más grande es 8,3 × 10¹⁸ a 192 kHz, frente a un techo de 9,2 × 10¹⁸; ADR-0044) | Sí | Sí (implícito en `ticksToFrames`) |
 | `Pattern::kMaxBeats` | Pulsos por compás | 1–16 | ME-1, DOMAIN §3 | Sí | Sí |
 | `Pattern::kMaxSubdivisions` | Clics por pulso | 1–16 | ME-2, DOMAIN §3 | Sí | Sí |
@@ -655,25 +655,26 @@ en DATA-FORMAT §3.
 
 ### 10.1 Dónde va la música en un frame: `tickwave_sync` ([ADR-0045](../../docs/adr/0045-tickwave-sync-says-where-the-music-is.md))
 
-**No implementado.** Una librería propia junto al motor, como `tickwave_ogg`: objetivo
-`tickwave_sync`, cabecera `include/tickwave/Sync.hpp`. Lee marcas y contesta dónde va la música en
-un frame. No suena, no arranca hilos, no guarda estado, no lee relojes y no reserva memoria. El
-`Metronome` no la usa.
+**Existe**, con sus tests (`tests/SyncAloneTest.cpp`, `tests/SyncTest.cpp`). Una librería propia
+junto al motor, como `tickwave_ogg`: objetivo `tickwave_sync`, cabecera `include/tickwave/Sync.hpp`,
+fuente `src/Sync.cpp`. Lee marcas y contesta dónde va la música en un frame. No suena, no arranca
+hilos, no guarda estado, no lee relojes y no reserva memoria, y no necesita del motor más que sus
+cabeceras: `SyncAloneTest` la enlaza sin el motor. El `Metronome` no la usa.
 
 | Función | Qué hace |
 |---|---|
-| `markAt(marks, count, frame)` | La marca que vale para `frame`: la más nueva que no es posterior; `nullptr` si no hay ninguna |
+| `markAt(marks, count, frame)` | La marca que vale para `frame`: la más nueva que no es posterior, con las marcas de la más antigua a la más nueva, como las copia `marks()`; `nullptr` si no hay ninguna |
 | `positionAt(mark, frame, sampleRate)` | Dónde va la música en `frame`, desde esa marca: una `Position` |
 
-`Position`, un esbozo; los campos exactos se fijan al implementarla:
+`Position`:
 
 | Campo | Qué dice |
 |---|---|
-| `state` | El de la marca que vale; la posición solo avanza en `Playing` |
-| `tick` | Ticks desde el primer pulso del compás 1; negativo antes de él |
-| `bar`, `beat`, `cell` | Desde el compás 1, el compás que suena (0 es el compás 1), el pulso dentro de él y la celda dentro del pulso |
-| `cellFrame` | El frame donde empezó esa celda |
-| `sounds` | Cuáles de los tres sonidos toca esa celda; 0 si ninguno |
+| `state` | El de la marca; la posición solo avanza en `Playing` |
+| `tick` | El último tick cuyo frame ya ha llegado, desde el primer pulso del compás 1: los clics hasta él han sonado. Negativo en la cuenta atrás |
+| `bar`, `beat`, `cell` | Dónde está `tick`, desde 0. Desde el compás 1, el compás 0 es el compás 1. En la cuenta atrás `bar` es negativo, −1 es el último compás antes del compás 1, y `cell` es 0; una cuenta atrás en pulsos no tiene compases, así que cada pulso es un compás de un pulso |
+| `beatTick`, `cellTick` | Dónde empiezan ese pulso y esa celda; un `cellTick` nuevo es el clic siguiente |
+| `sounds` | Lo que toca esa celda (`Pattern::kAccentBit`, `kBeatBit`, `kSubdivisionBit`); 0 si es una celda en silencio. La cuenta atrás toca un acento en el primer pulso de cada compás suyo, y pulsos en los demás |
 | `muted` | Si Mute bars/beats la calla |
 | `microBpm` | El tempo |
 | `playedFrames`, `runPlayedFrames` | Los frames tocados dentro de compases hasta ese frame, del preset y de la sesión |
@@ -681,17 +682,28 @@ un frame. No suena, no arranca hilos, no guarda estado, no lee relojes y no rese
 
 Reglas:
 
-- La cuenta es la de ENGINE §4.4 desde la marca, con enteros de 64 bits, primero los pulsos enteros.
-  Da los clics que tocó el motor con menos de un frame de diferencia: el motor los coloca desde el
-  último cambio de tempo (ADR-0044), y una marca puede haberse escrito en otro clic.
-- Los pulsos de la cuenta atrás salen de forma que nadie tenga que dividir un número negativo.
-- Nada para la pantalla, como en §10: ni tiempos con formato, ni lo que falta de la cuenta atrás,
-  ni el reinicio del contador, ni colores. La app resta el desfase de latencia (EN-5) del frame
-  antes de preguntar.
+- `tick` es la inversa exacta de `ticksToFrames`: el mayor tick cuyo frame, calculado como lo calcula
+  el motor, no es posterior al frame pedido, con enteros de 64 bits y el producto en 128
+  (`src/MulDiv.hpp`, compartido con el motor). Desde una marca donde empezó el tempo (el inicio de un
+  preset, un cambio de tempo) cada clic sale exactamente en su frame; desde una marca escrita en otro
+  clic (un cambio de ritmo, el compás 1, Mute bars/beats), como mucho un frame antes; desde una marca
+  escrita entre clics (al reanudar), como mucho un frame después.
+- Los pulsos de la cuenta atrás salen sin dejar al lector ninguna división de un número negativo:
+  `bar` y `beat` como arriba.
+- Desde la propia marca de la cuenta atrás, pasado el compás 1, como para un lector que todavía no ha
+  leído la marca del compás 1, los compases del ritmo se cuentan desde el tick 0 y los frames tocados
+  desde el compás 1.
+- Nada para la pantalla, como en §10: ni tiempos con formato, ni lo que falta de la cuenta atrás, ni
+  el reinicio del contador, ni colores. La app resta el desfase de latencia (EN-5) del frame antes de
+  preguntar.
 - Android la llama por JNI, iOS por las funciones C sobre tickwave, y la web la carga en la página
-  como un módulo WebAssembly propio, compilado junto con el tickwave del worklet.
-- Se prueba en el host contra el render de tickwave: en el frame de cada clic, `positionAt` da ese
-  clic (TESTING §2.5).
+  como un módulo WebAssembly propio, compilado junto con el tickwave del worklet. Las funciones C
+  llegan con el puente de cada plataforma.
+- Un tempo más lento solo se sabe por su marca, en su clic: hasta entonces la posición sigue al tempo
+  de antes (C20, pendiente).
+- `kTicksPerBeat` es público, en `Mark.hpp`, porque los ticks de una marca se leen con él; el
+  constructor por defecto de `Pattern` está en su cabecera, para poder crear una `Mark` solo con las
+  cabeceras.
 
 ---
 
@@ -1210,6 +1222,20 @@ Queda abierto:
   tres, `preview` recibe una lista corta de sonidos y tickwave los separa.
 - Para que el clic del mezclador suene bien hacen falta el volumen maestro y los faders (C10, resuelto).
   Para probar un set, sus sonidos en un `SoundSet` (C9, resuelto).
+
+
+**C20. Un tempo más lento, antes de su clic. Pendiente.**
+Un cambio de tempo entra en el siguiente clic, a la distancia del tempo nuevo desde el último clic
+(ADR-0043), y su marca se escribe en ese clic. Hasta entonces vale la marca anterior, y `positionAt`
+sigue al tempo de antes. Al bajar el tempo, la posición llega por tanto al siguiente clic antes de que
+suene. A 120 BPM, si el tempo pasa a 60 BPM justo después de un clic en el segundo 1, el siguiente
+clic suena en el segundo 2; a 120 BPM habría caído en el 1,5. Del 1,5 al 2 la posición dice que ya ha
+sonado: una luz o un destello medio segundo antes, y nada nuevo en el 2, cuando suena
+(`tests/SyncTest.cpp`, `testSlowerTempo`). Lo mismo con el tempo %, el slider, un paso del speed
+trainer hacia abajo y un cambio de ritmo a menos celdas. Más rápido no pasa nada: el clic llega antes
+de que la posición lo alcance. El arreglo es del motor: cuando toma un cambio que retrasa el siguiente
+clic, puede escribir una marca enseguida, en el bloque donde lo toma, con hasta dónde puede llegar la
+posición hasta ese clic. Eso añade un campo a la marca y marcas entre clics: lo decide el dueño.
 
 ---
 

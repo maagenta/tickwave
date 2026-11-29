@@ -1,5 +1,7 @@
 #include "tickwave/Metronome.hpp"
 
+#include "MulDiv.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -18,10 +20,7 @@ static_assert(ClickLibrary::kMaxClicksPerSecond * 60 ==
 
 namespace {
 
-// Positions are kept in ticks. 720 720 ticks per beat (ADR-0003, DOMAIN.md §4)
-// divides evenly by every subdivision count from 1 to 16, so every click falls on
-// a whole tick.
-constexpr std::int64_t kTicksPerBeat = 720720;
+// Positions are kept in ticks, kTicksPerBeat to a beat (Mark.hpp).
 
 // Frames to ticks: frames × kTicksPerBeat × microBpm / (60 000 000 × sampleRate), reduced by
 // gcd(720 720, 60 000 000) = 240 to frames × 3003 × microBpm / (250 000 × sampleRate).
@@ -37,41 +36,13 @@ std::int64_t beatOf(std::int64_t tick) noexcept {
     return tick < 0 ? 0 : tick / kTicksPerBeat;
 }
 
-// a × b / c, rounded down, with the product worked out in 128 bits so that it cannot overflow.
-// For c below 2^63 and a result that fits in 64 bits.
-std::uint64_t mulDiv(std::uint64_t a, std::uint64_t b, std::uint64_t c) noexcept {
-    constexpr std::uint64_t kLow = 0xFFFFFFFFu;
-    const std::uint64_t ll = (a & kLow) * (b & kLow);
-    const std::uint64_t lh = (a & kLow) * (b >> 32);
-    const std::uint64_t hl = (a >> 32) * (b & kLow);
-    const std::uint64_t hh = (a >> 32) * (b >> 32);
-    const std::uint64_t mid = (ll >> 32) + (lh & kLow) + (hl & kLow);
-    const std::uint64_t lo = (ll & kLow) | (mid << 32);
-    const std::uint64_t hi = hh + (lh >> 32) + (hl >> 32) + (mid >> 32);
-
-    // Long division, one bit at a time. The remainder stays below c, so it never overflows.
-    std::uint64_t quotient = 0;
-    std::uint64_t rest = 0;
-    for (int i = 127; i >= 0; --i) {
-        const std::uint64_t bit = i >= 64 ? (hi >> (i - 64)) & 1u : (lo >> i) & 1u;
-        rest = (rest << 1) | bit;
-        if (rest >= c) {
-            rest -= c;
-            if (i < 64) {
-                quotient |= std::uint64_t{1} << i;
-            }
-        }
-    }
-    return quotient;
-}
-
 // Ticks in `frames` at a tempo, rounded down. Exact, and no overflow for any run.
 std::int64_t framesToTicks(std::int64_t frames, std::int64_t microBpm,
                            std::int64_t sampleRate) noexcept {
     if (frames <= 0) {
         return 0;
     }
-    return static_cast<std::int64_t>(mulDiv(static_cast<std::uint64_t>(frames),
+    return static_cast<std::int64_t>(detail::mulDiv(static_cast<std::uint64_t>(frames),
                                             static_cast<std::uint64_t>(kTickNum * microBpm),
                                             static_cast<std::uint64_t>(kTickDen * sampleRate)));
 }

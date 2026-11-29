@@ -7,7 +7,8 @@ El núcleo (`tickwave`) solo usa Signalsmith Stretch, copiado en `third_party/`,
 tono de un sonido sin cambiar su duración (ver *Cambiar el tono*) y para acortarlo sin cortarlo
 (ver *Un solo canal*). La pieza opcional
 `tickwave_ogg` decodifica sonidos OGG con stb_vorbis, también copiado en `third_party/` (ver
-*Sonidos OGG*).
+*Sonidos OGG*). La pieza opcional `tickwave_sync` dice dónde va la música en un frame, a partir de
+las marcas (ver *Dónde va la música*).
 
 ## Uso
 
@@ -157,6 +158,33 @@ const std::size_t n = met.marks(marcas, tickwave::Metronome::kMaxMarks);  // de 
 
 El anillo guarda 64 marcas; con el anillo lleno, la nueva se escribe sobre la más antigua.
 
+## Dónde va la música
+
+`tickwave_sync` es una librería aparte ([ADR-0045](../docs/adr/0045-tickwave-sync-says-where-the-music-is.md)):
+con las marcas y el frame que se oye, que da la salida, dice qué clic suena. No hace sonido, no
+guarda nada y no necesita el motor, solo sus cabeceras, así que en la web la página la carga sola,
+como un WebAssembly pequeño.
+
+```cpp
+#include "tickwave/Sync.hpp"
+
+if (const tickwave::Mark* marca = tickwave::markAt(marcas, n, frameQueSeOye)) {
+    const tickwave::Position pos = tickwave::positionAt(*marca, frameQueSeOye, sampleRate);
+    // pos.bar, pos.beat, pos.cell: compás, pulso y celda, desde 0
+    // pos.sounds: lo que toca esa celda; pos.muted: si Mute la calla
+    // un pos.cellTick nuevo es el clic siguiente
+}
+```
+
+Durante la cuenta atrás `pos.bar` es negativo: −1 es el último compás antes del compás 1. Cada clic
+sale con menos de un frame de diferencia respecto a donde lo tocó el motor. Lo que se muestra (luces,
+contadores, tiempos, el desfase de latencia) lo decide la app. Al bajar el tempo, la posición sigue al
+tempo de antes hasta el clic donde entra el nuevo (PROPERTIES C20, pendiente).
+
+```cmake
+target_link_libraries(mi_app PRIVATE tickwave tickwave_sync)
+```
+
 ## Un solo canal
 
 Suena un clic cada vez: un clic nuevo para el que estaba sonando
@@ -277,4 +305,5 @@ El contrato del motor está en [ENGINE.md](../docs/ENGINE.md).
 tickwave solo hace sonido ([ADR-0021](../docs/adr/0021-sound-only-engine.md)): decide en qué frame
 suena cada clic y lo escribe ahí. Lo que se ve mientras suena (luces, contadores, tiempos, lo que
 falta de la cuenta atrás) lo calcula la app a partir de los frames que han sonado y de las marcas
-(ver *Marcas*).
+(ver *Marcas*). Dónde va la música en cada frame lo dice `tickwave_sync`, junto al motor (ver *Dónde
+va la música*).

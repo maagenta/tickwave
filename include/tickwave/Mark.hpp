@@ -7,6 +7,10 @@
 
 namespace tickwave {
 
+// Ticks in a beat (ADR-0003, DOMAIN.md §4): the least common multiple of 1 to 16, so every click
+// of a beat split into 1 to 16 falls on a whole tick. A mark's `tick` and `barTick` count in them.
+inline constexpr std::int64_t kTicksPerBeat = 720720;
+
 // Whether the position moves.
 enum class State { Playing, Paused, Ended };
 

@@ -5,7 +5,7 @@ project, and of the methods through which `tickwave` offers them today. It is th
 designing `tickwave` until it covers the whole engine.
 
 The library has three objects, two data types and one helper function, and two optional pieces:
-`tickwave_ogg`, two functions, and `tickwave_sync`, two functions still to be written:
+`tickwave_ogg`, two functions, and `tickwave_sync`, two functions:
 
 | Object | Header | Responsibility |
 |---|---|---|
@@ -17,7 +17,7 @@ The library has three objects, two data types and one helper function, and two o
 | `tickwave::fitLength` | `include/tickwave/FitLength.hpp` | **How long it lasts**: shortens a sound without changing its pitch, with the attack untouched and the rest squeezed with Signalsmith Stretch. `ClickLibrary` uses it to make the lengths of each sound ([ADR-0037](../../docs/adr/0037-one-channel-sounds-prepared-in-lengths.md), §13.3). **Exists**, with its tests. |
 | `tickwave::shiftPitch` | `include/tickwave/PitchShift.hpp` | **What pitch it sounds at**: changes the pitch of a sound without changing its length, with Signalsmith Stretch, copied into `third_party/signalsmith/`. `setSound()` uses it when preparing the sound ([ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md), §13.3). **Exists**, with its tests. |
 | `tickwave::decodeOgg`, `tickwave::load` | `include/tickwave/OggDecoder.hpp` (library `tickwave_ogg`) | **Where the sound comes from**: turns an Ogg Vorbis file into mono samples, at load time. `load()` reads it from a path or from bytes and returns it ready for a `SoundSet`; the `Metronome` does not use them ([ADR-0026](../../docs/adr/0026-sound-sets-ogg-vorbis.md), [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md), §13.3). |
-| `tickwave::markAt`, `tickwave::positionAt` | `include/tickwave/Sync.hpp` (library `tickwave_sync`) | **Where the music is**: from the marks and a frame, the bar, beat and cell sounding there, for whoever follows the sound (§10.1, [ADR-0045](../../docs/adr/0045-tickwave-sync-says-where-the-music-is.md)). It makes no sound; the `Metronome` does not use them. **Not implemented.** |
+| `tickwave::markAt`, `tickwave::positionAt` | `include/tickwave/Sync.hpp` (library `tickwave_sync`) | **Where the music is**: from the marks and a frame, the bar, beat and cell sounding there, for whoever follows the sound (§10.1, [ADR-0045](../../docs/adr/0045-tickwave-sync-says-where-the-music-is.md)). It makes no sound; the `Metronome` does not use them. **Exists**, with its tests. |
 
 The properties are in §1 to §9, what the engine publishes (the marks) in §10, where the music is at a frame (`tickwave_sync`) in
 §10.1, and the methods in §13.
@@ -90,7 +90,7 @@ They are fixed. The engine depends on them, and changing them changes the format
 
 | Constant | Description | Value | Source | In tickwave | Implemented |
 |---|---|---|---|---|---|
-| `kTicksPerBeat` | Ticks per beat; each click falls on a whole tick with 1–16 subdivisions. ENGINE §4.1 calls it `TICKS_PER_BEAT` | 720720 (= least common multiple of 1…16) | ADR-0003, DOMAIN §4 | Yes | Yes (`src/Metronome.cpp`, private) |
+| `kTicksPerBeat` | Ticks per beat; each click falls on a whole tick with 1–16 subdivisions. ENGINE §4.1 calls it `TICKS_PER_BEAT` | 720720 (= least common multiple of 1…16) | ADR-0003, DOMAIN §4 | Yes | Yes (`include/tickwave/Mark.hpp`, public: a mark's ticks are read with it) |
 | Maximum sample rate | The ceiling `ticksToFrames` supports without overflowing; there is no named constant | 192 000 Hz | ENGINE §4.2 (the largest step is 8.3 × 10¹⁸ at 192 kHz, against a ceiling of 9.2 × 10¹⁸; ADR-0044) | Yes | Yes (implicit in `ticksToFrames`) |
 | `Pattern::kMaxBeats` | Beats per bar | 1–16 | ME-1, DOMAIN §3 | Yes | Yes |
 | `Pattern::kMaxSubdivisions` | Clicks per beat | 1–16 | ME-2, DOMAIN §3 | Yes | Yes |
@@ -659,25 +659,27 @@ PREFERENCES and in DATA-FORMAT §3.
 
 ### 10.1 Where the music is at a frame: `tickwave_sync` ([ADR-0045](../../docs/adr/0045-tickwave-sync-says-where-the-music-is.md))
 
-**Not implemented.** A library of its own beside the engine, as `tickwave_ogg` is: target
-`tickwave_sync`, header `include/tickwave/Sync.hpp`. It reads marks and answers where the music is at
-a frame. It makes no sound, starts no thread, holds no state, reads no clock and allocates nothing.
-The `Metronome` does not use it.
+**Exists**, with its tests (`tests/SyncAloneTest.cpp`, `tests/SyncTest.cpp`). A library of its own
+beside the engine, as `tickwave_ogg` is: target `tickwave_sync`, header `include/tickwave/Sync.hpp`,
+source `src/Sync.cpp`. It reads marks and answers where the music is at a frame. It makes no sound,
+starts no thread, holds no state, reads no clock and allocates nothing, and it needs nothing of the
+engine but its headers: `SyncAloneTest` links it without the engine. The `Metronome` does not use
+it.
 
 | Function | What it does |
 |---|---|
-| `markAt(marks, count, frame)` | The mark that holds for `frame`: the newest one not after it; `nullptr` if there is none |
+| `markAt(marks, count, frame)` | The mark that holds for `frame`: the newest one not after it, from marks oldest first as `marks()` copies them; `nullptr` if there is none |
 | `positionAt(mark, frame, sampleRate)` | Where the music is at `frame`, from that mark: a `Position` |
 
-`Position`, a sketch; the exact fields are settled when it is implemented:
+`Position`:
 
 | Field | What it says |
 |---|---|
-| `state` | That of the mark that holds; the position moves only while `Playing` |
-| `tick` | Ticks from the first beat of bar 1; negative before it |
-| `bar`, `beat`, `cell` | From bar 1 on, the bar sounding (0 is bar 1), the beat in it and the cell in that beat |
-| `cellFrame` | The frame where that cell began |
-| `sounds` | Which of the three sounds that cell plays; 0 for none |
+| `state` | That of the mark; the position moves only while `Playing` |
+| `tick` | The last tick whose frame has been reached, from the first beat of bar 1: the clicks up to it have sounded. Negative in a count-in |
+| `bar`, `beat`, `cell` | Where `tick` is, from 0. From bar 1 on, bar 0 is bar 1. In a count-in `bar` is negative, −1 being the last bar before bar 1, and `cell` is 0; a count-in in beats has no bars, so each of its beats is a bar of one beat |
+| `beatTick`, `cellTick` | Where that beat and that cell start; a new `cellTick` is the next click |
+| `sounds` | What that cell plays (`Pattern::kAccentBit`, `kBeatBit`, `kSubdivisionBit`); 0 for a silent cell. A count-in plays an accent on the first beat of each of its bars, and beats otherwise |
 | `muted` | Whether Mute bars/beats silences it |
 | `microBpm` | The tempo |
 | `playedFrames`, `runPlayedFrames` | The frames played inside bars up to that frame, of the preset and of the run |
@@ -685,16 +687,25 @@ The `Metronome` does not use it.
 
 Rules:
 
-- The arithmetic is ENGINE §4.4 from the mark, in 64-bit integers, whole beats first. It gives the
-  clicks the engine played to within one frame: the engine places them from the last tempo change
-  (ADR-0044), and a mark may have been written at another click.
-- A count-in's beats come out in a form no reader has to divide while negative.
+- `tick` is the exact inverse of `ticksToFrames`: the largest tick whose frame, worked out as the
+  engine works it out, is not after the frame asked for, in 64-bit integers with the product in 128
+  bits (`src/MulDiv.hpp`, shared with the engine). From a mark where the tempo began (the start of a
+  preset, a change of tempo) every click comes out on its own frame exactly; from a mark written at
+  another click (a change of rhythm, bar 1, Mute bars/beats) at most one frame early; from a mark
+  written between clicks (a resume) at most one frame late.
+- A count-in's beats come out with no division of a negative number left to the reader: `bar` and
+  `beat` as above.
+- From the count-in's own mark past bar 1, as for a reader that has not yet read the mark of bar 1,
+  the bars of the pattern count from tick 0 and the frames played from bar 1.
 - Nothing for the screen, as in §10: no formatted times, no remaining count-in, no counter reset, no
   colours. The app takes the latency offset (EN-5) off the frame before asking.
 - Android calls it through JNI, iOS through the C functions over tickwave, and the web loads it on the
-  page as a WebAssembly module of its own, built with the worklet's tickwave.
-- Tested on the host against tickwave's render: at the frame of every click, `positionAt` gives that
-  click (TESTING §2.5).
+  page as a WebAssembly module of its own, built with the worklet's tickwave. The C functions come with
+  each platform's bridge.
+- A slower tempo is known only from its mark, at its click: until then the position runs on at the
+  tempo before (C20, pending).
+- `kTicksPerBeat` is public, in `Mark.hpp`, since a mark's ticks are read with it; `Pattern`'s default
+  constructor is in its header, so that a `Mark` can be made from the headers alone.
 
 ---
 
@@ -1216,6 +1227,20 @@ Still open:
   three, `preview` receives a short list of sounds and tickwave spaces them out.
 - For the mixer click to sound right, the master volume and the faders are needed (C10, resolved).
   To try a set, its sounds in a `SoundSet` (C9, resolved).
+
+
+**C20. A slower tempo, before its click. Pending.**
+A change of tempo applies at the next click, at the distance of the new tempo from the last click
+(ADR-0043), and its mark is written at that click. Until then the mark before still holds, and
+`positionAt` runs on at the tempo before. Slowing down, the position therefore reaches the next click
+before it sounds. At 120 BPM, with the tempo set to 60 BPM just after a click at 1 s, the next click
+sounds at 2 s; 120 BPM would have put it at 1.5 s. From 1.5 s to 2 s the position says it has
+sounded: a light or a flash half a second early, and nothing new at 2 s, when it sounds
+(`tests/SyncTest.cpp`, `testSlowerTempo`). The same with the tempo %, the slider, a step of the
+speed trainer down, and a change of rhythm to fewer cells. Faster is fine: the click comes before
+the position reaches it. The fix is the engine's: when it takes a change that moves the next click
+later, it can write a mark at once, in the block where it takes it, with how far the position may go
+until that click. That adds a field to the mark and marks between clicks: a decision for the owner.
 
 ---
 

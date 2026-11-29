@@ -41,6 +41,13 @@ target_include_directories(tickwave_ogg PUBLIC include)
 target_link_libraries(tickwave_ogg PRIVATE stb_vorbis)
 target_compile_options(tickwave_ogg PRIVATE -Wall -Wextra -Wpedantic)
 
+# tickwave_sync: optional. Where the music is at a frame, from the marks (ADR-0045). It makes no
+# sound and needs nothing of the engine but its headers, so it builds alone: a web page loads it
+# as a small WebAssembly module, without the engine.
+add_library(tickwave_sync STATIC src/Sync.cpp)
+target_include_directories(tickwave_sync PUBLIC include)
+target_compile_options(tickwave_sync PRIVATE -Wall -Wextra -Wpedantic)
+
 enable_testing()
 add_executable(tickwave_tests tests/ClickLibraryTest.cpp)
 target_link_libraries(tickwave_tests PRIVATE tickwave)
@@ -116,6 +123,19 @@ add_executable(tickwave_timing_tests tests/TimingTest.cpp)
 target_link_libraries(tickwave_timing_tests PRIVATE tickwave)
 target_compile_options(tickwave_timing_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME timing COMMAND tickwave_timing_tests)
+
+# tickwave_sync alone: marks written by hand. It links tickwave_sync and Pattern.cpp, for
+# Pattern::parse, and not the engine, which proves the library builds without it.
+add_executable(tickwave_sync_alone_tests tests/SyncAloneTest.cpp src/Pattern.cpp)
+target_link_libraries(tickwave_sync_alone_tests PRIVATE tickwave_sync)
+target_compile_options(tickwave_sync_alone_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME sync_alone COMMAND tickwave_sync_alone_tests)
+
+# Where the music is at a frame, checked against the clicks tickwave renders (ADR-0045).
+add_executable(tickwave_sync_tests tests/SyncTest.cpp)
+target_link_libraries(tickwave_sync_tests PRIVATE tickwave_sync tickwave)
+target_compile_options(tickwave_sync_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME sync COMMAND tickwave_sync_tests)
 
 add_executable(tickwave_ogg_tests tests/OggDecoderTest.cpp)
 target_link_libraries(tickwave_ogg_tests PRIVATE tickwave_ogg)

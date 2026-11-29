@@ -20,7 +20,7 @@ lleva `_`. El id que guarda la app es el grupo y el nombre, en minúsculas, con 
 como `_` ([DATA-FORMAT §3.2](../../docs/DATA-FORMAT.md#32-my-sounds)):
 
 ```
-metronome/000_Clave_ff.ogg       →  Clave ff        →  metronome.clave_ff
+metronome/000_Clave.ogg          →  Clave           →  metronome.clave
 drums/013_Hi-Hat_Closed.ogg      →  Hi-Hat Closed   →  drums.hi_hat_closed
 drums/029_808_Kick_2.ogg         →  808 Kick 2      →  drums.808_kick_2
 ```
@@ -31,7 +31,7 @@ drums/029_808_Kick_2.ogg         →  808 Kick 2      →  drums.808_kick_2
   (`metronome.cow_bell` y `drums.cow_bell`).
 - Todos son Ogg Vorbis mono y están afinados en C4 (261,63 Hz), así que a esa frecuencia suenan
   como se grabaron ([ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)).
-- Los del sonido propio por defecto son `metronome.clave_ff` para el acento, `metronome.wittner`
+- Los del sonido propio por defecto son `metronome.clave` para el acento, `metronome.wittner`
   para el pulso y `drums.hi_hat_closed` para la subdivisión (DATA-FORMAT §3).
 - Su origen y su licencia van en `ASSETS.md` antes de publicar la app (`DI-5`,
   [ADR-0013](../../docs/adr/0013-open-source-and-licensing.md)); todavía no está.

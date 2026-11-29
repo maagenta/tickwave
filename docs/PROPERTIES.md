@@ -661,14 +661,15 @@ plays. Their preferences are in PREFERENCES §4 to §6 and in DATA-FORMAT §3.
 What reaches the engine are their actions (DATA-FORMAT §3.1), which the app turns into calls:
 `PLAY_STOP` into `play()` or `stop()`; `TEMPO_UP_1`, `TEMPO_UP_5`, `TEMPO_DOWN_1` and
 `TEMPO_DOWN_5` into `setTempo()`; `TAP_TEMPO` into `setTempo()`, with the tempo the app works out
-from the taps (TP-6), or into `play()` if stopped and the preference asks for it (TP-7); `MUTE`
+from the taps (TP-6), and also into `play()` at the second tap if stopped and the preference asks
+for it (TP-7); `MUTE`
 into `masterVolume` at 0, or back to the volume it had (§5); and `PREVIOUS_ITEM` / `NEXT_ITEM`, in
 live mode, into a preset change (`startPreset` with `At::EndOfBar`, §7.1). The engine does not
 know where they come from (PREFERENCES §5).
 
 Tap tempo belongs to the app: it measures the taps with the event time, and the engine does not
-use wall clocks (R1, §16). Realigning the phase with the taps while playing (TP-8) does need the
-engine: a method that does not exist yet (C16).
+use wall clocks (R1, §16). A tap while playing changes only the tempo, at the next click
+(ADR-0043); realigning the beat with the taps (TP-8) was dropped (C16).
 
 ---
 
@@ -953,7 +954,6 @@ const std::size_t n = met.marks(marks, tickwave::Metronome::kMaxMarks);    // fr
 | EN-7 Pause without double trigger | `pause()` (§13.1), `timerExpiryFrame` | Yes | Yes |
 | TP-1 Tempo range | `tempo` (1 – 900 BPM). The ceiling of the Max BPM preference is applied by the app before calling `setTempo()` | Yes: the 1–900 range. Max BPM is the app's | Yes |
 | TP-6 and TP-7 Tap tempo and tap-to-start | `tempo` (`setTempo()`), `play()` | No: the app works out the tempo from the taps and calls the engine (§11) | — |
-| TP-8 Tap-to-realign | A method that moves the phase without changing the tempo; does not exist yet | Pending (C16) | No |
 | TP-9 Percentages | `tempoPercent`, `tempoAfterPercent`. The button values (TP-10) belong to the interface | Yes: the percentage. The buttons are the app's | Yes |
 | ME-1 and ME-2 Beats and subdivisions | `beatsPerBar`, `clicksPerBeat`, `pattern` | Yes | Yes (ADR-0019) |
 | ME-3 Model with no fixed time signature | `tempo` and `pattern` with no assumption about note values | Yes | Yes |
@@ -1106,10 +1106,16 @@ marks and a new one is written over the oldest; the marks also carry `preset` an
 frame into a position, tested against `render` on the host. Decided (2026-11-11): the flash and the vibration go quiet with Mute bars/beats, so
 the mark carries `muted`, because the random bars and beats are drawn inside tickwave.
 
-**C16. Realigning with taps (TP-8).**
-While playing, a tap has to move the phase so that the beat falls where it is tapped. The app
+**C16. Realigning with taps (TP-8). Resolved (2026-11-28): dropped.**
+While playing, a tap was to move the phase so that the beat falls where it is tapped. The app
 knows how to measure the taps and which frame is being heard, but the engine has no method to move the phase
-without changing the tempo. Which one is still to be decided; for example, *the next beat falls on this frame*.
+without changing the tempo. Decided: TP-8 is dropped, and `TP-8` is a gap in REQUIREMENTS. While
+playing the Tap tempo button is not on screen, so it was reached only by a pedal, a key or MIDI; a
+tap is 20 to 30 ms off the beat it means; and a recording seldom keeps the metronome's exact
+tempo, so the beat drifts away again after a few bars. It was P2. A tap while playing changes only
+the tempo, with `setTempo()`, at the next click (ADR-0043), and tap-to-start (TP-7) starts at the
+second tap, at once, with `setTempo()` and `play()`. Nothing changes in tickwave. Should it come
+back, it is a new anchor at the same tempo (ADR-0044).
 
 **C17. When a tempo change applies. Resolved (2026-11-28): tickwave's rule, [ADR-0043](../../docs/adr/0043-tempo-changes-at-next-click-from-last-click.md).**
 §3 and tickwave place the next click at the new distance from the last one that sounded (decision

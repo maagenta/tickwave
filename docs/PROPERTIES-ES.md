@@ -656,14 +656,14 @@ suena. Sus preferencias están en PREFERENCES §4 a §6 y en DATA-FORMAT §3.
 
 Al motor llegan sus acciones (DATA-FORMAT §3.1), que la app convierte en llamadas: `PLAY_STOP` en
 `play()` o `stop()`; `TEMPO_UP_1`, `TEMPO_UP_5`, `TEMPO_DOWN_1` y `TEMPO_DOWN_5` en `setTempo()`;
-`TAP_TEMPO` en `setTempo()`, con el tempo que la app calcula de los toques (TP-6), o en `play()` si
-está parado y la preferencia lo pide (TP-7); `MUTE` en `masterVolume` a 0, o de vuelta al volumen
+`TAP_TEMPO` en `setTempo()`, con el tempo que la app calcula de los toques (TP-6), y además en
+`play()` al segundo toque si está parado y la preferencia lo pide (TP-7); `MUTE` en `masterVolume` a 0, o de vuelta al volumen
 que tenía (§5); y `PREVIOUS_ITEM` / `NEXT_ITEM`, en modo en vivo, en un cambio de preset
 (`startPreset` con `At::EndOfBar`, §7.1). El motor no sabe de dónde vienen (PREFERENCES §5).
 
 El tap tempo es de la app: mide los toques con la hora del evento, y el motor no usa relojes de
-pared (R1, §16). Realinear la fase con los toques mientras suena (TP-8) sí necesita al motor: un
-método que todavía no existe (C16).
+pared (R1, §16). Un toque mientras suena solo cambia el tempo, en el siguiente clic (ADR-0043);
+realinear el pulso con los toques (TP-8) se descartó (C16).
 
 ---
 
@@ -947,7 +947,6 @@ const std::size_t n = met.marks(marcas, tickwave::Metronome::kMaxMarks);   // de
 | EN-7 Pausa sin doble disparo | `pause()` (§13.1), `timerExpiryFrame` | Sí | Sí |
 | TP-1 Rango de tempo | `tempo` (1 – 900 BPM). El tope de la preferencia Max BPM lo aplica la app antes de llamar a `setTempo()` | Sí: el rango 1–900. Max BPM es de la app | Sí |
 | TP-6 y TP-7 Tap tempo y tap-to-start | `tempo` (`setTempo()`), `play()` | No: la app calcula el tempo de los toques y llama al motor (§11) | — |
-| TP-8 Tap-to-realign | Un método que mueva la fase sin cambiar el tempo; no existe todavía | Pendiente (C16) | No |
 | TP-9 Porcentajes | `tempoPercent`, `tempoAfterPercent`. Los valores de los botones (TP-10) son de la interfaz | Sí: el porcentaje. Los botones son de la app | Sí |
 | ME-1 y ME-2 Pulsos y subdivisiones | `beatsPerBar`, `clicksPerBeat`, `pattern` | Sí | Sí (ADR-0019) |
 | ME-3 Modelo sin compás fijo | `tempo` y `pattern` sin ninguna suposición de figura | Sí | Sí |
@@ -1099,10 +1098,17 @@ marcas y una nueva se escribe sobre la más antigua; las marcas llevan además `
 frame a una posición, probada contra `render` en el host. Decidido (2026-11-11): el destello y la vibración callan con Mute bars/beats, así que
 la marca lleva `muted`, porque los compases y pulsos al azar se sortean dentro de tickwave.
 
-**C16. Realinear con los toques (TP-8).**
-Mientras suena, un toque tiene que mover la fase para que el pulso caiga donde se toca. La app
+**C16. Realinear con los toques (TP-8). Resuelto (2026-11-28): descartado.**
+Mientras suena, un toque tenía que mover la fase para que el pulso cayera donde se toca. La app
 sabe medir los toques y qué frame se oye, pero el motor no tiene ningún método para mover la fase
-sin cambiar el tempo. Falta decidir cuál; por ejemplo, *el siguiente pulso cae en este frame*.
+sin cambiar el tempo. Decidido: TP-8 se descarta, y `TP-8` queda como hueco en REQUIREMENTS.
+Mientras suena, el botón Tap tempo no está en pantalla, así que solo se llegaba con un pedal, una
+tecla o MIDI; un toque cae 20 o 30 ms antes o después del pulso que quiere marcar; y una grabación
+rara vez va exactamente al tempo del metrónomo, así que el pulso se vuelve a separar a los pocos
+compases. Era P2. Un toque mientras suena solo cambia el tempo, con `setTempo()`, en el siguiente
+clic (ADR-0043), y tap-to-start (TP-7) arranca al segundo toque, en ese momento, con `setTempo()` y
+`play()`. En tickwave no cambia nada. Si volviera, sería un ancla nueva con el mismo tempo
+(ADR-0044).
 
 **C17. Momento del cambio de tempo. Resuelto (2026-11-28): la regla de tickwave, [ADR-0043](../../docs/adr/0043-tempo-changes-at-next-click-from-last-click.md).**
 §3 y tickwave colocan el clic siguiente a la nueva distancia desde el último que sonó (decisión

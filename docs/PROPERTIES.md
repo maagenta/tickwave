@@ -45,8 +45,9 @@ Sources read, all in `../../docs/`:
 column says whose it is. There are three possible owners:
 
 - **Library**: `tickwave` (the engine). It is the part that can be tested without a device.
-- **App**: preferences and the current state of the app. The engine receives them in a
-  `PlaybackConfig` and does not keep them.
+- **App**: preferences and the current state of the app. The app passes the engine what changes
+  the sound through its setters, `setSound()` and `startPreset` (§13.1); the engine keeps nothing
+  between launches (§5.2).
 - **System**: values the device gives (native rate, burst).
 
 The **render**, the part of the app that draws, owns no property in this list. It works with what
@@ -90,7 +91,7 @@ They are fixed. The engine depends on them, and changing them changes the format
 
 | Constant | Description | Value | Source | In tickwave | Implemented |
 |---|---|---|---|---|---|
-| `kTicksPerBeat` | Ticks per beat; each click falls on a whole tick with 1–16 subdivisions. ENGINE §4.1 calls it `TICKS_PER_BEAT` | 720720 (= least common multiple of 1…16) | ADR-0003, DOMAIN §4 | Yes | Yes (`include/tickwave/Mark.hpp`, public: a mark's ticks are read with it) |
+| `kTicksPerBeat` | Ticks per beat; each click falls on a whole tick with 1–16 subdivisions. DOMAIN §4, in Kotlin, calls it `TICKS_PER_BEAT` | 720720 (= least common multiple of 1…16) | ADR-0003, DOMAIN §4 | Yes | Yes (`include/tickwave/Mark.hpp`, public: a mark's ticks are read with it) |
 | Maximum sample rate | The ceiling `ticksToFrames` supports without overflowing; there is no named constant | 192 000 Hz | ENGINE §4.2 (the largest step is 8.3 × 10¹⁸ at 192 kHz, against a ceiling of 9.2 × 10¹⁸; ADR-0044) | Yes | Yes (implicit in `ticksToFrames`) |
 | `Pattern::kMaxBeats` | Beats per bar | 1–16 | ME-1, DOMAIN §3 | Yes | Yes |
 | `Pattern::kMaxSubdivisions` | Clicks per beat | 1–16 | ME-2, DOMAIN §3 | Yes | Yes |
@@ -237,7 +238,7 @@ one is still the tempo's.
 
 | Property | Description | Type and unit | Default | Range | Requirements | Applies at | In tickwave | Implemented |
 |---|---|---|---|---|---|---|---|---|
-| `soundSet` (preference) | The chosen sound set: a built-in one or the custom sound | Id of a built-in set, or `custom` | `woodblock` | Ids from SN-1 | SN-1, PREFERENCES *Sound set* | Start (ADR-0018) | Yes: it receives its three sounds already decoded, in a `SoundSet` (§5.2). The id and the files are the app's (ADR-0028) | No: there is only synthesis |
+| `soundSet` (preference) | The chosen sound set: a built-in one or the custom sound | Id of a built-in set, or `custom` | `woodblock` | Ids from SN-1 | SN-1, PREFERENCES *Sound set* | Start (ADR-0018) | Yes: it receives its three sounds already decoded, in a `SoundSet` (§5.2). The id and the files are the app's (ADR-0028) | Yes (`setSound()`) |
 | `customSound[accent, beat, subdivision]` | The recorded sound of each type in the custom sound: a built-in one or one from *My sounds* | `ClickSound.sample`: `shared_ptr<const DecodedSound>`, mono, at its own rate | Clave ff, Wittner, Hi-Hat Closed | The built-in ones (two groups) or the user's, up to 2 s | SN-2, SN-9, PREFERENCES *Custom sound*, ADR-0027 | Start (ADR-0018) | Yes: it receives it decoded. Choosing, reading and decoding it is the app's job; tickwave keeps nothing (ADR-0028) | Yes |
 | `customAccentHz` | Pitch of the custom sound's accent. The sound is treated as C4 (`kC4Hz`, 261.63 Hz): at that frequency it sounds as recorded, untouched, and at another it goes up or down **without changing its length** (`pitchShift`, below; ADR-0027, [ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)) | Float, Hz (`ClickSound.hz`) | `kC4Hz` (261.6256): as recorded | C1 – C7: 32.70 – 2 093.00 | SN-2, DATA-FORMAT §3 | Start (C2) | Yes | Yes |
 | `customBeatHz` | Pitch of the custom sound's beat, same as `customAccentHz` | Float, Hz (`ClickSound.hz`) | `kC4Hz` | C1 – C7 | SN-2 | Start (C2) | Yes | Yes |
@@ -278,9 +279,10 @@ Examples, with the metronome stopped:
 
 - In the mixer you lower *Subdivision* to 40 % and tap its name. The app calls
   `preview(getSound(), ClickType::Subdivision)` and a subdivision click plays at 40 %.
-- In the custom sound, each slider has its ▶ (view 5.2.2). You raise the accent to 2 500 Hz:
-  nothing plays and the app calls `setSound()`. You press the accent's ▶: the app calls
-  `preview(getSound(), ClickType::Accent)`. The length's ▶ plays the beat.
+- In the custom sound, each role has its ▶, beside its sound (view 5.2.2). You raise the accent an
+  octave, to 523.25 Hz (C5): nothing plays and the app calls `setSound()`. You press the accent's
+  ▶: the app calls `preview(getSound(), ClickType::Accent)`, and the accent plays with its pitch
+  and its length.
 
 Rules:
 
@@ -386,7 +388,7 @@ Rules:
 | `oneChannel` | One click sounds at a time: a new one stops the one sounding. The sounds of a single click (`abc`) play together. There is no voice stealing: no click is lost. An `s` or a click silenced by *Mute bars/beats* stops nothing | Fixed | — | — | ENGINE §5, TESTING §3, ADR-0037 | Click | Yes | Yes |
 | `clickVersion` | Version of each sound of a click that plays: the longest one that ends before the next click that sounds, with the tempo and rhythm it will have; if none, the shortest. A click silenced by *Mute bars/beats* counts, because it is not known yet. If the next one comes sooner (a later change, `At::Now`), the one sounding fades out over `kCutFadeMs` | Version index | — | 0 (whole) to the shortest | ADR-0037 | Click | Yes | Yes |
 | `clickLength` | Length of a click in frames, derived | Frames | That of its version (`clickVersion`): version 0 is the prepared sound, after the pitch change (which does not change it) and resampling, and cut at its `lengthMs` if that is not 0 | Derived | ENGINE §5, ADR-0028, ADR-0037 | Click | Yes | Yes |
-| `sumOfSimultaneousSounds` | Sum of the sounds that fall on one click; it can go past 1.0 | Unlimited sum | — | It can go past 1.0; the `limiter` keeps it within ±1.0 (§5) | DOMAIN §5.2, TESTING §3 | Block | Yes | Yes (unlimited sum; the limiter is missing) |
+| `sumOfSimultaneousSounds` | Sum of the sounds that fall on one click; it can go past 1.0 | Unlimited sum | — | It can go past 1.0; the `limiter` keeps it within ±1.0 (§5) | DOMAIN §5.2, TESTING §3 | Block | Yes | Yes: the sum has no limit, and the `limiter` at the end of the block keeps it within ±1.0 |
 
 ---
 
@@ -1073,9 +1075,11 @@ leaves the output as it is; above it, it bends it along a tanh towards 1.0, neve
 comes out late, and the block size does not change the result.
 
 **C6. Default accent. Resolved (2026-11-13), [ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md).**
-DATA-FORMAT sets `custom_accent_hz` at 2 000 Hz. tickwave uses 1 500 Hz. Since ADR-0028, the
+DATA-FORMAT set `custom_accent_hz` at 2 000 Hz, and tickwave used 1 500 Hz. Since ADR-0028, the
 1 500 Hz belong to the synthesized default set, which is not the custom sound: the pitch of the
-custom sound is passed by the app in the `SoundSet`, 2 000 Hz by default.
+custom sound is passed by the app in the `SoundSet`. Since
+[ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md) it is C4 by default
+(`kC4Hz`, 261.63 Hz), the sound as recorded, for the three roles (DATA-FORMAT §3).
 
 **C7. Count-in clicks. Resolved (2026-11-05): they do not follow the run's pattern.**
 In bars, the first beat of each bar uses the accent and the rest the beat. In beats, all of them
@@ -1213,20 +1217,21 @@ metronome playing. Decided:
   stopped.
 - The Play of the advanced grid is the normal `play()`: the grid and the Pattern tab use the
   same `pattern`, and a change applies at the next click.
-- In the custom sound, each slider has its ▶; the length's one plays the beat. While a slider is
-  being dragged nothing plays.
+- In the custom sound, each role has its ▶, which plays its sound with its pitch and its length
+  ([ADR-0029](../../docs/adr/0029-custom-sound-length-per-role-to-uncut.md) took away the length's
+  own ▶). While a slider is being dragged nothing plays.
 - A new `preview` cuts the one playing, with no fade.
 - The sound swap is done by the library, inside `preview()`, with two atomic flags (§5.1).
   For preview, that resolved what C14 had open for the snapshots. The
   same mechanism could lift from `play()` and `stop()` the rule of not running at the same time as
   `render()` (§13.4); it is not decided.
 
-Still open:
+Settled since, so nothing is left open:
 
-- What plays when tapping a set in the list: only the accent, or the three sounds in a row. If it is the
-  three, `preview` receives a short list of sounds and tickwave spaces them out.
-- For the mixer click to sound right, the master volume and the faders are needed (C10, resolved).
-  To try a set, its sounds in a `SoundSet` (C9, resolved).
+- Tapping a set in the list plays its three sounds in a row, 250 ms apart: `previewSet(sound)`,
+  which spaces them in tickwave (§13.1, ADR-0023).
+- The mixer click sounds right, with the master volume and the faders (C10), and a set is tried
+  with its sounds in a `SoundSet` (C9).
 
 
 **C20. A slower tempo, before its click. Pending.**

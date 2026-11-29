@@ -238,8 +238,8 @@ one is still the tempo's.
 
 | Property | Description | Type and unit | Default | Range | Requirements | Applies at | In tickwave | Implemented |
 |---|---|---|---|---|---|---|---|---|
-| `soundSet` (preference) | The chosen sound set: a built-in one or the custom sound | Id of a built-in set, or `custom` | `woodblock` | Ids from SN-1 | SN-1, PREFERENCES *Sound set* | Start (ADR-0018) | Yes: it receives its three sounds already decoded, in a `SoundSet` (§5.2). The id and the files are the app's (ADR-0028) | Yes (`setSound()`) |
-| `customSound[accent, beat, subdivision]` | The recorded sound of each type in the custom sound: a built-in one or one from *My sounds* | `ClickSound.sample`: `shared_ptr<const DecodedSound>`, mono, at its own rate | Woodblock, Wittner, Hi-Hat Closed | The built-in ones (two groups) or the user's, up to 2 s | SN-2, SN-9, PREFERENCES *Custom sound*, ADR-0027 | Start (ADR-0018) | Yes: it receives it decoded. Choosing, reading and decoding it is the app's job; tickwave keeps nothing (ADR-0028) | Yes |
+| `soundSet` (preference) | The chosen sound set: a built-in one or the custom sound | Id of a built-in set, or `custom` | `knock` | Ids from SN-1 | SN-1, PREFERENCES *Sound set* | Start (ADR-0018) | Yes: it receives its three sounds already decoded, in a `SoundSet` (§5.2). The id and the files are the app's (ADR-0028) | Yes (`setSound()`) |
+| `customSound[accent, beat, subdivision]` | The recorded sound of each type in the custom sound: a built-in one or one from *My sounds* | `ClickSound.sample`: `shared_ptr<const DecodedSound>`, mono, at its own rate | Knock, Knock, Knock | The built-in ones (two groups) or the user's, up to 2 s | SN-2, SN-9, PREFERENCES *Custom sound*, ADR-0027 | Start (ADR-0018) | Yes: it receives it decoded. Choosing, reading and decoding it is the app's job; tickwave keeps nothing (ADR-0028) | Yes |
 | `customAccentHz` | Pitch of the custom sound's accent. The sound is treated as C4 (`kC4Hz`, 261.63 Hz): at that frequency it sounds as recorded, untouched, and at another it goes up or down **without changing its length** (`pitchShift`, below; ADR-0027, [ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)) | Float, Hz (`ClickSound.hz`) | `kC4Hz` (261.6256): as recorded | C1 – C7: 32.70 – 2 093.00 | SN-2, DATA-FORMAT §3 | Start (C2) | Yes | Yes |
 | `customBeatHz` | Pitch of the custom sound's beat, same as `customAccentHz` | Float, Hz (`ClickSound.hz`) | `kC4Hz` | C1 – C7 | SN-2 | Start (C2) | Yes | Yes |
 | `customSubdivisionHz` | Pitch of the custom sound's subdivision, same as `customAccentHz` | Float, Hz (`ClickSound.hz`) | `kC4Hz` | C1 – C7 | SN-2 | Start (C2) | Yes | Yes |
@@ -322,8 +322,9 @@ What the app keeps is the sound already prepared, as bytes tickwave gives it ([A
 The app reads each sound with `load()` on the loading thread and passes tickwave all three in a
 `SoundSet` (§13.3), each with its pitch, its gain and its cut, plus the output rate. It is
 written in a single call; whatever is left out stays as recorded (`hz = kC4Hz`), whole
-(`lengthMs = 0`) and with gain 1. A built-in set arrives the same way as the custom sound, with no
-pitch or cut.
+(`lengthMs = 0`) and with gain 1. A built-in set arrives the same way as the custom sound: one sound, the
+accent a fifth up (G4), the beat as it is and the subdivision a fourth down (G3), with no cut
+([ADR-0047](../../docs/adr/0047-built-in-sets-are-the-metronome-sounds-at-three-pitches.md)).
 
 ```cpp
 met.setSound({

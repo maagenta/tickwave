@@ -237,8 +237,8 @@ la del tempo.
 
 | Propiedad | Descripción | Tipo y unidad | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|
-| `soundSet` (preferencia) | Set de sonidos elegido: uno incorporado o el sonido propio | Id de un set incorporado, o `custom` | `woodblock` | Ids de SN-1 | SN-1, PREFERENCES *Sound set* | Inicio (ADR-0018) | Sí: recibe sus tres sonidos ya decodificados, en un `SoundSet` (§5.2). El id y los archivos son de la app (ADR-0028) | Sí (`setSound()`) |
-| `customSound[accent, beat, subdivision]` | El sonido grabado de cada tipo en el sonido propio: uno incorporado o uno de *My sounds* | `ClickSound.sample`: `shared_ptr<const DecodedSound>`, mono, a su propia frecuencia | Woodblock, Wittner, Hi-Hat Closed | Los incorporados (dos grupos) o los del usuario, hasta 2 s | SN-2, SN-9, PREFERENCES *Custom sound*, ADR-0027 | Inicio (ADR-0018) | Sí: lo recibe decodificado. Elegirlo, leerlo y decodificarlo es de la app; tickwave no guarda nada (ADR-0028) | Sí |
+| `soundSet` (preferencia) | Set de sonidos elegido: uno incorporado o el sonido propio | Id de un set incorporado, o `custom` | `knock` | Ids de SN-1 | SN-1, PREFERENCES *Sound set* | Inicio (ADR-0018) | Sí: recibe sus tres sonidos ya decodificados, en un `SoundSet` (§5.2). El id y los archivos son de la app (ADR-0028) | Sí (`setSound()`) |
+| `customSound[accent, beat, subdivision]` | El sonido grabado de cada tipo en el sonido propio: uno incorporado o uno de *My sounds* | `ClickSound.sample`: `shared_ptr<const DecodedSound>`, mono, a su propia frecuencia | Knock, Knock, Knock | Los incorporados (dos grupos) o los del usuario, hasta 2 s | SN-2, SN-9, PREFERENCES *Custom sound*, ADR-0027 | Inicio (ADR-0018) | Sí: lo recibe decodificado. Elegirlo, leerlo y decodificarlo es de la app; tickwave no guarda nada (ADR-0028) | Sí |
 | `customAccentHz` | Tono del acento del sonido propio. El sonido se trata como C4 (`kC4Hz`, 261,63 Hz): a esa frecuencia suena como se grabó, sin tocarlo, y a otra sube o baja **sin cambiar su duración** (`pitchShift`, abajo; ADR-0027, [ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)) | Float, Hz (`ClickSound.hz`) | `kC4Hz` (261,6256): como se grabó | C1 – C7: 32,70 – 2 093,00 | SN-2, DATA-FORMAT §3 | Inicio (C2) | Sí | Sí |
 | `customBeatHz` | Tono del pulso del sonido propio, igual que `customAccentHz` | Float, Hz (`ClickSound.hz`) | `kC4Hz` | C1 – C7 | SN-2 | Inicio (C2) | Sí | Sí |
 | `customSubdivisionHz` | Tono de la subdivisión del sonido propio, igual que `customAccentHz` | Float, Hz (`ClickSound.hz`) | `kC4Hz` | C1 – C7 | SN-2 | Inicio (C2) | Sí | Sí |
@@ -321,8 +321,9 @@ Lo que guarda la app es el sonido ya preparado, en bytes que le da tickwave ([AD
 La app lee cada sonido con `load()` en el hilo de carga y le pasa a tickwave los tres en un
 `SoundSet` (§13.3), cada uno con su tono, su ganancia y su corte, y la frecuencia de la salida. Se
 escribe en una sola llamada; lo que no se pone queda como se grabó (`hz = kC4Hz`), entero
-(`lengthMs = 0`) y con ganancia 1. Un set incorporado llega igual que el sonido propio, sin tono
-ni corte.
+(`lengthMs = 0`) y con ganancia 1. Un set incorporado llega igual que el sonido propio: un solo
+sonido, el acento una quinta arriba (G4), el pulso tal cual y la subdivisión una cuarta abajo (G3),
+sin corte ([ADR-0047](../../docs/adr/0047-built-in-sets-are-the-metronome-sounds-at-three-pitches.md)).
 
 ```cpp
 met.setSound({

@@ -1,5 +1,5 @@
-"""Genera los cinco sonidos sintetizados del grupo Metronome, desde cero (sin grabaciones):
-Woodblock (000), Marimba (005), Beep (006), Ping (007) y Knock (008). Los demás son grabaciones.
+"""Genera los cinco sonidos del grupo Metronome, sintetizados desde cero (sin grabaciones):
+Knock (000), Woodblock (001), Marimba (002), Beep (003) y Ping (004).
 
 Cada sonido se construye con unas pocas ondas que se apagan (los "modos" de un objeto golpeado)
 y un golpe de ruido filtrado para el ataque. Todos están afinados en C4 (261,63 Hz), como los
@@ -8,7 +8,7 @@ muestra 0, sin silencio delante, y acaban en cero.
 
 Uso:  python3 generar.py             (solo Python, sin librerías; necesita ffmpeg con libvorbis)
 
-Escribe en metronome/ y sustituye esos cinco archivos.
+Escribe en metronome/ y sustituye sus cinco archivos.
 """
 
 import math
@@ -156,11 +156,11 @@ def knock():
 
 
 SOUNDS = [
-    ("000_Woodblock", woodblock),
-    ("005_Marimba", marimba),
-    ("006_Beep", beep),
-    ("007_Ping", ping),
-    ("008_Knock", knock),
+    ("000_Knock", knock),
+    ("001_Woodblock", woodblock),
+    ("002_Marimba", marimba),
+    ("003_Beep", beep),
+    ("004_Ping", ping),
 ]
 
 

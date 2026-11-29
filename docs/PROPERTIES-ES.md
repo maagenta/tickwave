@@ -4,8 +4,8 @@ Lista de todas las propiedades que el motor de audio necesita para cumplir los r
 del proyecto `metronomy`, y de los métodos con los que `tickwave` las ofrece hoy. Es la
 referencia para diseñar `tickwave` hasta que cubra el motor completo.
 
-La librería tiene tres objetos, dos tipos de datos y una función de apoyo, y la pieza opcional
-`tickwave_ogg`, dos funciones:
+La librería tiene tres objetos, dos tipos de datos y una función de apoyo, y dos piezas opcionales:
+`tickwave_ogg`, dos funciones, y `tickwave_sync`, dos funciones todavía por escribir:
 
 | Objeto | Cabecera | Responsabilidad |
 |---|---|---|
@@ -17,13 +17,18 @@ La librería tiene tres objetos, dos tipos de datos y una función de apoyo, y l
 | `tickwave::fitLength` | `include/tickwave/FitLength.hpp` | **Cuánto dura**: acorta un sonido sin cambiar su tono, con el golpe intacto y el resto comprimido con Signalsmith Stretch. La usa `ClickLibrary` para hacer las duraciones de cada sonido ([ADR-0037](../../docs/adr/0037-one-channel-sounds-prepared-in-lengths.md), §13.3). **Existe**, con sus tests. |
 | `tickwave::shiftPitch` | `include/tickwave/PitchShift.hpp` | **A qué tono suena**: cambia el tono de un sonido sin cambiar su duración, con Signalsmith Stretch, copiado en `third_party/signalsmith/`. La usa `setSound()` al preparar el sonido ([ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md), §13.3). **Existe**, con sus tests. |
 | `tickwave::decodeOgg`, `tickwave::load` | `include/tickwave/OggDecoder.hpp` (librería `tickwave_ogg`) | **De dónde sale el sonido**: convierte un archivo Ogg Vorbis en muestras mono, al cargar. `load()` lo lee de una ruta o de unos bytes y lo devuelve listo para un `SoundSet`; el `Metronome` no las usa ([ADR-0026](../../docs/adr/0026-sound-sets-ogg-vorbis.md), [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md), §13.3). |
+| `tickwave::markAt`, `tickwave::positionAt` | `include/tickwave/Sync.hpp` (librería `tickwave_sync`) | **Dónde va la música**: con las marcas y un frame, el compás, el pulso y la celda que suenan ahí, para quien sigue el sonido (§10.1, [ADR-0045](../../docs/adr/0045-tickwave-sync-says-where-the-music-is.md)). No suena; el `Metronome` no las usa. **No implementado.** |
 
-Las propiedades están en §1 a §9, lo que el motor publica (las marcas) en §10 y los métodos en §13.
+Las propiedades están en §1 a §9, lo que el motor publica (las marcas) en §10, dónde va la música en un frame (`tickwave_sync`) en
+§10.1, y los métodos en §13.
 
-El motor solo hace sonido ([ADR-0021](../../docs/adr/0021-sound-only-engine.md)). Lo que se ve
-mientras suena (luces, contadores, tiempos, lo que falta de la cuenta atrás) lo calcula el render
-de la app, aparte, y no está en esta lista. La regla para decidir dónde va algo es una pregunta:
-**¿cambia lo que suena?** Si no, no es una propiedad del motor.
+El motor solo hace sonido ([ADR-0021](../../docs/adr/0021-sound-only-engine.md)). Dice dónde va
+el sonido, con las marcas y `tickwave_sync` ([ADR-0045](../../docs/adr/0045-tickwave-sync-says-where-the-music-is.md)),
+y nunca qué se ve: las luces, los contadores, los tiempos y lo que falta de la cuenta atrás los
+calcula el render de la app, aparte, y no están en esta lista. Tres preguntas colocan cualquier
+cosa: **¿cambia lo que suena?** Entonces es una propiedad del motor. **¿Dice dónde va la música, o
+qué suena, en un frame?** Entonces es de `tickwave_sync`. Si solo es cómo se muestra o se siente
+eso, es de la app.
 
 Fuentes leídas, todas en `../../docs/`:
 
@@ -644,8 +649,49 @@ Reglas:
   atrás, ni el estado de un botón.
 
 Lo visual y la háptica no son del motor: el desfase de latencia (EN-5), el límite de animación
-(VI-3), el destello (VI-4) y la vibración (SN-8). El render los calcula con las marcas y el frame
-que se oye (ENGINE §7). Sus preferencias están en PREFERENCES y en DATA-FORMAT §3.
+(VI-3), el destello (VI-4) y la vibración (SN-8). El render los calcula con la posición que da
+`tickwave_sync` en el frame que se oye (§10.1, ENGINE §7). Sus preferencias están en PREFERENCES y
+en DATA-FORMAT §3.
+
+### 10.1 Dónde va la música en un frame: `tickwave_sync` ([ADR-0045](../../docs/adr/0045-tickwave-sync-says-where-the-music-is.md))
+
+**No implementado.** Una librería propia junto al motor, como `tickwave_ogg`: objetivo
+`tickwave_sync`, cabecera `include/tickwave/Sync.hpp`. Lee marcas y contesta dónde va la música en
+un frame. No suena, no arranca hilos, no guarda estado, no lee relojes y no reserva memoria. El
+`Metronome` no la usa.
+
+| Función | Qué hace |
+|---|---|
+| `markAt(marks, count, frame)` | La marca que vale para `frame`: la más nueva que no es posterior; `nullptr` si no hay ninguna |
+| `positionAt(mark, frame, sampleRate)` | Dónde va la música en `frame`, desde esa marca: una `Position` |
+
+`Position`, un esbozo; los campos exactos se fijan al implementarla:
+
+| Campo | Qué dice |
+|---|---|
+| `state` | El de la marca que vale; la posición solo avanza en `Playing` |
+| `tick` | Ticks desde el primer pulso del compás 1; negativo antes de él |
+| `bar`, `beat`, `cell` | Desde el compás 1, el compás que suena (0 es el compás 1), el pulso dentro de él y la celda dentro del pulso |
+| `cellFrame` | El frame donde empezó esa celda |
+| `sounds` | Cuáles de los tres sonidos toca esa celda; 0 si ninguno |
+| `muted` | Si Mute bars/beats la calla |
+| `microBpm` | El tempo |
+| `playedFrames`, `runPlayedFrames` | Los frames tocados dentro de compases hasta ese frame, del preset y de la sesión |
+| `preset` | El preset que suena |
+
+Reglas:
+
+- La cuenta es la de ENGINE §4.4 desde la marca, con enteros de 64 bits, primero los pulsos enteros.
+  Da los clics que tocó el motor con menos de un frame de diferencia: el motor los coloca desde el
+  último cambio de tempo (ADR-0044), y una marca puede haberse escrito en otro clic.
+- Los pulsos de la cuenta atrás salen de forma que nadie tenga que dividir un número negativo.
+- Nada para la pantalla, como en §10: ni tiempos con formato, ni lo que falta de la cuenta atrás,
+  ni el reinicio del contador, ni colores. La app resta el desfase de latencia (EN-5) del frame
+  antes de preguntar.
+- Android la llama por JNI, iOS por las funciones C sobre tickwave, y la web la carga en la página
+  como un módulo WebAssembly propio, compilado junto con el tickwave del worklet.
+- Se prueba en el host contra el render de tickwave: en el frame de cada clic, `positionAt` da ese
+  clic (TESTING §2.5).
 
 ---
 
@@ -1091,11 +1137,13 @@ Decidido: la instantánea es de tickwave. Cada ajuste publica la configuración 
 nada en el heap (`Pattern` tiene tamaño fijo), en dos huecos y un índice atómico, así que no hay
 nada que liberar. El `std::mutex` y el `try_lock` del ritmo ya no existen.
 
-**C15. Marcas ([ADR-0021](../../docs/adr/0021-sound-only-engine.md)).**
+**C15. Marcas ([ADR-0021](../../docs/adr/0021-sound-only-engine.md)). Resuelto (2026-11-28): `tickwave_sync`, [ADR-0045](../../docs/adr/0045-tickwave-sync-says-where-the-music-is.md).**
 Los campos de §10 son los que el render necesita hoy. Decidido (2026-11-24): el anillo guarda 64
 marcas y una nueva se escribe sobre la más antigua; las marcas llevan además `preset` y
-`runPlayedFrames` (ADR-0020). Queda abierto si tickwave da también la conversión de una marca y un
-frame a una posición, probada contra `render` en el host. Decidido (2026-11-11): el destello y la vibración callan con Mute bars/beats, así que
+`runPlayedFrames` (ADR-0020). Decidido (2026-11-28): tickwave da la conversión de una marca y un
+frame a una posición, en una librería propia junto al motor, `tickwave_sync` (§10.1): una sola
+copia para Android, iOS y la web, probada contra `render` en el host. La API del motor no cambia,
+y no entra en ella nada para la pantalla. Decidido (2026-11-11): el destello y la vibración callan con Mute bars/beats, así que
 la marca lleva `muted`, porque los compases y pulsos al azar se sortean dentro de tickwave.
 
 **C16. Realinear con los toques (TP-8). Resuelto (2026-11-28): descartado.**

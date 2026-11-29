@@ -249,7 +249,7 @@ one is still the tempo's.
 | `clickGain[accent, beat, subdivision]` | Gain of each sound type | Float, linear (`ClickSound.gain`) | `1.0`; in the default set, `1.0`, `0.7` and `0.45` (tickwave's values; no document sets them) | 0 – 1+ | DOMAIN §5 (`gain` field), SN-3 | Start (goes in the `SoundSet`, ADR-0018) | Yes | Yes: applied when mixing, not when preparing, so a change of gain prepares nothing again |
 | `attackMs` | Initial rise of the synthesized click. Since ADR-0028 it only exists in the default set: a recorded sound starts on its first frame, resampling does not move it and the pitch change moves it less than 2 ms (0.38 ms measured, ADR-0030) | Float, ms | 1 (tickwave's own) | ≥ 0 | EN-6 (first click whole) | Start | Only in `defaultSoundSet()` | Yes (`attackMs`); not in the documentation |
 | `masterVolume` | Master volume: the final gain of each block | Int, % | 100 | 0 – 150 | SN-4, DOMAIN §6, UI-SPEC §4.2 | Block, with a short ramp (rules, below) | Yes (master gain, ENGINE §5) | Yes (`setMasterVolume`) |
-| `mixerFader[accent, beat, subdivision]` | Mix of each sound type | Int, %, per sound | 100 each | 0 – 150 | SN-3, UI-SPEC §4.2 | Block, with the same ramp | Yes | Yes (`setMixerFader`); it also applies to the count-in's clicks (C7) |
+| `mixerFader[accent, beat, subdivision]` | Mix of each sound type | Int, %, per sound | 100 each | 0 – 150 | SN-3, UI-SPEC §4.2 | Block, with the same ramp | Yes | Yes (`setMixerFader`); not to the count-in's clicks, which only the master volume reaches (C7) |
 | `limiter` | Soft limiter: the output never goes past ±1.0 | Output ceiling, 1.0 | — | The output never goes past ±1.0 | ENGINE §5, TESTING §3 (150 % without going over) | Block | Yes | Yes: as it is up to 0.9 (`kLimiterKnee`); above it, bent along a tanh towards 1.0, never past it. A NaN comes out as 0 |
 | `pitchShift` | Pitch change of each sound **without changing its length**, with Signalsmith Stretch: 30 ms blocks, a new one every 7.5 ms, and above 8 kHz it is treated as noise, not pitch. Exactly the same number of frames comes out. At `kC4Hz` it is not touched. Upward it is exact (±3 cents); downward, less so the lower it ends up: up to 70 cents three octaves down (ADR-0030) | Factor `hz / kC4Hz`, from 1/8 to 8 | — | C1 – C7 | ENGINE §5, ADR-0030 | Start: in `setSound()`, once, at the file's rate | Yes (`shiftPitch`, §13.3) | Yes |
 | `sampleConversion` | Resampling of each sound, already at its pitch, to the output rate, with a windowed sinc; if the output is slower than the file, it first removes what would fold above the new Nyquist. The first frame is still the recording's | Factor `sound rate / output rate` (rates only; pitch no longer comes into it, ADR-0030) | — | Any file rate, up to 192 kHz output | ENGINE §5, ADR-0026, ADR-0028 | Start: in `setSound()`, once | Yes (ADR-0028) | Yes: a Kaiser-windowed sinc, 64 zero crossings of the lower rate each side; what would fold back comes out below −80 dB (−98 dB measured) |
@@ -405,6 +405,8 @@ Rules (ENGINE §9, §10):
   position is below zero, the timer does not run and played frames do not count.
 - Turning `countIn` off keeps its unit and its length: the engine only takes it into account if `enabled` is true.
 - Sound of `countIn`: with `Bars`, accent on the first beat of each bar and beat on the rest; with `Beats`, beat on all of them (ENGINE §9). It does not follow the `pattern`: neither its silences nor its subdivisions.
+- The mixer's faders do not apply to the count-in: only `masterVolume`, and mute with it, so it is
+  always heard, also with the accent or the beat at 0 % (C7).
 - A count-in bar lasts as long as the `pattern` at `play()`. A new `pattern` during the
   count-in does not change it, and starts playing at bar 1.
 - While paused, the position, the timer and the played frames do not move. The clicks that were
@@ -625,7 +627,9 @@ plays*. One is written each time that changes, at the frame where the change tak
 on reaching bar 1 after the count-in, when the tempo or the rhythm changes (also with a scheduled
 step of the speed trainer, §9.1), when Mute
 bars/beats starts or stops silencing, on a pause, on resuming, when another preset starts (§7.1)
-and at the end, with `stop()` or with the timer.
+and at the end, with `stop()` or with the timer. And between two clicks, when the engine takes a
+change that makes the next click sound later than the tempo in force would reach it: that mark
+holds the position before the click (`holdTick`, C20).
 
 | Field | Type | What it says | What the render uses it for | In tickwave | Implemented |
 |---|---|---|---|---|---|
@@ -640,6 +644,7 @@ and at the end, with `stop()` or with the timer.
 | `muted` | Bool | Whether Mute bars/beats silences the bar or beat that starts at that frame (§9) | Giving no flash or vibration on what does not sound | Yes | Yes |
 | `preset` | Int | 1 after `play()`, one more for each preset started within the run (§7.1) | In the mark of the frame being heard, the preset playing; in the newest, that the preset has already started | Yes | Yes |
 | `runPlayedFrames` | Long, frames | Frames played in the whole run up to that frame (§8) | The setlist time (TM-7) | Yes | Yes |
+| `holdTick` | Long, ticks | The position stays before this tick while the mark holds: the next cell of `pattern` after the last click, when a change taken since makes the next click sound later than `microBpm` would reach it. `kNoHold` otherwise. Counted like `tick` | Not lighting, flashing or vibrating for a cell before it sounds (C20) | Yes | Yes |
 
 Rules:
 
@@ -651,6 +656,13 @@ Rules:
   oldest: the audio thread never waits for room and never drops the new one.
 - `marks(out, max)` copies the newest ones, at most `max`, from oldest to newest, and
   returns how many.
+- **A change that moves the next click later is said at once** (C20). A slower tempo or tempo %,
+  a step of the speed trainer down, or a rhythm with fewer cells applies at the next click, which
+  then sounds later than the tempo in force would reach it. In the block where the engine takes
+  the change, or at the click before a step, it writes a mark with `holdTick`, and the position
+  waits before that click. The click writes its own mark, also when the change was withdrawn
+  before it. One such mark between two clicks, however many changes come; none for a faster
+  one, whose click comes before the position.
 - Nothing for the screen: no counters, no formatted times, no remaining count-in, no button
   state.
 
@@ -704,8 +716,8 @@ Rules:
 - Android calls it through JNI, iOS through the C functions over tickwave, and the web loads it on the
   page as a WebAssembly module of its own, built with the worklet's tickwave. The C functions come with
   each platform's bridge.
-- A slower tempo is known only from its mark, at its click: until then the position runs on at the
-  tempo before (C20, pending).
+- A mark with `holdTick` keeps the position before it: after a slower tempo, a step down or fewer
+  cells, nothing moves on before the next click sounds, and the frames played go on (C20).
 - `kTicksPerBeat` is public, in `Mark.hpp`, since a mark's ticks are read with it; `Pattern`'s default
   constructor is in its header, so that a `Mark` can be made from the headers alone.
 
@@ -1084,9 +1096,10 @@ custom sound is passed by the app in the `SoundSet`. Since
 **C7. Count-in clicks. Resolved (2026-11-05): they do not follow the run's pattern.**
 In bars, the first beat of each bar uses the accent and the rest the beat. In beats, all of them
 use the beat (ENGINE §9). The global mute does silence them: it is `masterVolume` at 0, which applies
-to the whole output (§5). Whether the mixer affects them is still undefined; for now tickwave
-applies the faders of the accent and the beat to them, as to any click of those sounds, until it
-is decided.
+to the whole output (§5). The mixer does not (decided 2026-11-29): the faders of the accent and
+the beat do not reach the count-in's clicks, so a fader at 0 % never takes the count-in away;
+with the beat at 0 %, a count-in in beats would have been silent. Only the master volume, and
+mute with it, applies to them (§7). `tests/MixTest.cpp` checks it.
 
 **C8. Values the documentation does not define.**
 They have to be decided before implementing:
@@ -1234,18 +1247,22 @@ Settled since, so nothing is left open:
   with its sounds in a `SoundSet` (C9).
 
 
-**C20. A slower tempo, before its click. Pending.**
+**C20. A slower tempo, before its click. Resolved (2026-11-29): a mark that holds the position.**
 A change of tempo applies at the next click, at the distance of the new tempo from the last click
-(ADR-0043), and its mark is written at that click. Until then the mark before still holds, and
-`positionAt` runs on at the tempo before. Slowing down, the position therefore reaches the next click
-before it sounds. At 120 BPM, with the tempo set to 60 BPM just after a click at 1 s, the next click
-sounds at 2 s; 120 BPM would have put it at 1.5 s. From 1.5 s to 2 s the position says it has
-sounded: a light or a flash half a second early, and nothing new at 2 s, when it sounds
-(`tests/SyncTest.cpp`, `testSlowerTempo`). The same with the tempo %, the slider, a step of the
-speed trainer down, and a change of rhythm to fewer cells. Faster is fine: the click comes before
-the position reaches it. The fix is the engine's: when it takes a change that moves the next click
-later, it can write a mark at once, in the block where it takes it, with how far the position may go
-until that click. That adds a field to the mark and marks between clicks: a decision for the owner.
+(ADR-0043), and its mark is written at that click. Until then the mark before still held, and
+`positionAt` ran on at the tempo before. Slowing down, the position therefore reached the next click
+before it sounded. At 120 BPM, with the tempo set to 60 BPM just after a click at 1 s, the next click
+sounds at 2 s; 120 BPM would have put it at 1.5 s. From 1.5 s to 2 s the position said it had
+sounded: a light or a flash half a second early, and nothing new at 2 s, when it sounds. With a
+larger drop it ran several beats ahead and jumped back: from 120 to 30 BPM it reached bar 2 before
+beat 4 of bar 1 sounded. The same with the tempo %, the slider, a step of the speed trainer down,
+and a change of rhythm to fewer cells. Faster is fine: the click comes before the position reaches
+it. Decided: when the engine takes a change that moves the next click later, it writes a mark at
+once, in the block where it takes it (for a step, at the click before), with `holdTick`, the next
+cell of the pattern in force, and `positionAt` keeps the position before it until the click writes
+its own mark (§10, §10.1). The engine's own position, for a pause or a stop, does not pass it
+either. `tests/SyncTest.cpp` checks every frame: slower, much slower, in a count-in, fewer cells, a
+step down, several changes before one click, a change withdrawn and a pause.
 
 ---
 

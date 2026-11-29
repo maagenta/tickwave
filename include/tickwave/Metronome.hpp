@@ -274,6 +274,7 @@ private:
         std::int64_t cut = 0;     // frames after `frame`; kNoCut until a click cuts it
         std::uint8_t bits = 0;    // Pattern::kAccentBit | kBeatBit | kSubdivisionBit
         std::uint8_t version[3] = {};  // per ClickType: accent, beat, subdivision
+        bool countIn = false;     // a click of the count-in: the faders do not apply (C7)
     };
     static constexpr std::int64_t kNoCut = std::numeric_limits<std::int64_t>::max();
     struct Click {
@@ -376,11 +377,12 @@ private:
     Click nextClickAfter(std::int64_t last, const Pattern& pattern,
                          std::int64_t origin) const noexcept;
     std::int64_t tickAt(std::int64_t frame) const noexcept;
+    std::int64_t holdTick() const noexcept;
     std::int64_t playedAt(std::int64_t frame) const noexcept;
     void writeMark(std::int64_t frame, State state, std::int64_t tick) noexcept;
     void writeMarkAt(std::int64_t frame, State state) noexcept;
     std::int64_t gapAfter(const Plan& p) const noexcept;
-    void addClick(std::uint8_t bits, std::int64_t frame, std::int64_t gap) noexcept;
+    void addClick(std::uint8_t bits, std::int64_t frame, std::int64_t gap, bool countIn) noexcept;
     std::int64_t voiceEnd(const Voice& v) const noexcept;
     void mixVoice(const Voice& v, float* dst, std::size_t frames) const noexcept;
     void mixVoices(float* dst, std::size_t frames) noexcept;
@@ -489,6 +491,7 @@ private:
     bool barsSilent_ = false;
     bool beatsSilent_ = false;
     bool muted_ = false;                 // as in the newest mark
+    bool holding_ = false;               // the newest mark holds the position back (C20)
 
     // Position. Ticks count from the first beat of the preset's count-in; frames are stream
     // frames, which stand still while paused.

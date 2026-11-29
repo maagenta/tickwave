@@ -4,12 +4,16 @@
 #include "tickwave/Pattern.hpp"
 
 #include <cstdint>
+#include <limits>
 
 namespace tickwave {
 
 // Ticks in a beat (ADR-0003, DOMAIN.md §4): the least common multiple of 1 to 16, so every click
 // of a beat split into 1 to 16 falls on a whole tick. A mark's `tick` and `barTick` count in them.
 inline constexpr std::int64_t kTicksPerBeat = 720720;
+
+// A mark's `holdTick` when nothing holds the position back.
+inline constexpr std::int64_t kNoHold = std::numeric_limits<std::int64_t>::max();
 
 // Whether the position moves.
 enum class State { Playing, Paused, Ended };
@@ -30,6 +34,12 @@ struct Mark {
     bool muted = false;             // Mute bars/beats silences what starts at `frame`
     int preset = 1;                 // 1 after play(), one more at each startPreset that starts
     std::int64_t runPlayedFrames = 0;  // like playedFrames, for the whole run since play()
+
+    // The position stays before this tick while the mark holds; kNoHold when nothing holds it.
+    // It is the next cell of `pattern` after the last click, when a change taken since (a slower
+    // tempo, a step down, fewer cells) makes the next click sound later than `microBpm` would
+    // reach that cell. The next click writes its own mark. Counted like `tick`.
+    std::int64_t holdTick = kNoHold;
 };
 
 }  // namespace tickwave

@@ -63,12 +63,17 @@ Position positionAt(const Mark& mark, std::int64_t frame, int sampleRate) noexce
     pos.microBpm = mark.microBpm;
     pos.preset = mark.preset;
 
-    // How far the music has gone since the mark: only while it plays, and never back.
+    // How far the music has gone since the mark: only while it plays, and never back. A mark that
+    // holds the position keeps it before its `holdTick`: the next click has been moved later, and
+    // its own mark moves the position on when it sounds (C20).
     std::int64_t tick = mark.tick;
     std::int64_t played = mark.playedFrames;
     if (mark.state == State::Playing && frame >= mark.frame && mark.microBpm > 0 && sampleRate > 0) {
         const std::int64_t since = frame - mark.frame;
         tick = mark.tick + ticksReached(since, mark.microBpm, sampleRate);
+        if (mark.holdTick != kNoHold) {
+            tick = std::max(mark.tick, std::min(tick, mark.holdTick - 1));
+        }
         if (mark.tick >= 0) {
             played += since;
         } else if (tick >= 0) {

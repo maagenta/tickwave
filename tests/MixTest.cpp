@@ -187,16 +187,44 @@ void testAFaderChangeWhilePlayingRamps() {
     CHECK(peakOf(out, 48000, 48000 + 4800) > 0.5f);   // the beat
 }
 
-void testTheCountInFollowsTheFaders() {
-    // The count-in plays the accent and beat sounds; their faders apply to it too.
+void testTheCountInIgnoresTheFaders() {
+    // The count-in plays the accent and beat sounds, but not through their faders, so it is always
+    // heard (C7): with both at 0 % it plays as it is, and bar 1 is silent. A count-in in bars of
+    // [a, b] at 60 BPM: its accent at 0 s and its beat at 1 s, then bar 1 at 2 s and 3 s.
+    const ClickLibrary lib(softSet());
     Metronome m;
     m.setSound(softSet());
     m.setCountIn(tickwave::CountInUnit::Bars, 1);
     m.setMixerFader(ClickType::Accent, 0);
-    const auto out = run(m, "[b, b]", 60, 48000 + 4800);
-    CHECK(peakOf(out, 0, 48000) == 0.0f);                                          // count-in accent
-    CHECK(out[48001] == test::played(ClickLibrary(softSet()), ClickType::Beat, 1));  // count-in beat
-    CHECK(out[48001] != 0.0f);
+    m.setMixerFader(ClickType::Beat, 0);
+    const auto out = run(m, "[a, b]", 60, 4 * 48000);
+    CHECK(out[1] == test::played(lib, ClickType::Accent, 1));          // the count-in's accent
+    CHECK(out[48001] == test::played(lib, ClickType::Beat, 1));        // and its beat
+    CHECK(out[1] != 0.0f && out[48001] != 0.0f);
+    CHECK(peakOf(out, 2 * 48000, 4 * 48000) == 0.0f);                  // bar 1: silent
+
+    // A fader below 100 % does not soften it either, and one above does not raise it.
+    Metronome soft;
+    soft.setSound(softSet());
+    soft.setCountIn(tickwave::CountInUnit::Beats, 2);
+    soft.setMixerFader(ClickType::Beat, 40);
+    const auto beats = run(soft, "[b]", 60, 3 * 48000);
+    CHECK(beats[1] == test::played(lib, ClickType::Beat, 1));
+    CHECK(beats[48001] == test::played(lib, ClickType::Beat, 1));
+    CHECK(std::fabs(beats[2 * 48000 + 1] - 0.4f * test::played(lib, ClickType::Beat, 1)) < 1e-6f);
+
+    // The master volume, and mute with it, still apply.
+    Metronome quiet;
+    quiet.setSound(softSet());
+    quiet.setCountIn(tickwave::CountInUnit::Beats, 1);
+    quiet.setMasterVolume(50);
+    const auto half = run(quiet, "[b]", 60, 48000);
+    CHECK(std::fabs(half[1] - 0.5f * test::played(lib, ClickType::Beat, 1)) < 1e-6f);
+    Metronome muted;
+    muted.setSound(softSet());
+    muted.setCountIn(tickwave::CountInUnit::Beats, 1);
+    muted.setMasterVolume(0);
+    CHECK(peakOf(run(muted, "[b]", 60, 48000)) == 0.0f);
 }
 
 // ---- Limiter ----
@@ -276,7 +304,7 @@ int main() {
     testRampedBlockSizesAgree();
     testAFaderScalesOnlyItsSound();
     testAFaderChangeWhilePlayingRamps();
-    testTheCountInFollowsTheFaders();
+    testTheCountInIgnoresTheFaders();
     testTheLimiterKeepsEverythingWithinOne();
     testBelowTheKneeNothingChanges();
     testNoNaNOrInfUnderAnyConfig();

@@ -62,7 +62,9 @@ const Mark* markAt(const Mark* marks, std::size_t count, std::int64_t frame) noe
 // (21 µs at 48 kHz): on that frame exactly from a mark where the tempo began (the start of a
 // preset, a change of tempo), at most one frame early from a mark written at a click, and at most
 // one frame late from a mark written between clicks, as a resume is. A frame before the mark
-// gives the mark's own position.
+// gives the mark's own position. A mark that holds (`holdTick`) keeps the position before that
+// tick: after a slower tempo, a step down or fewer cells, nothing moves on before the next click
+// sounds.
 Position positionAt(const Mark& mark, std::int64_t frame, int sampleRate) noexcept;
 
 }  // namespace tickwave

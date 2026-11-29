@@ -799,6 +799,11 @@ void Metronome::renderRun(float* dst, std::size_t frames) noexcept {
     if (hasPending_ && pending_.at == At::Now) {
         beginPending(blockStart_);
     }
+    // A change taken in this block that makes the next click sound later than the marks would
+    // reach it is said at once, so whoever follows the sound waits for that click (C20).
+    if (!holding_ && holdTick() != kNoHold) {
+        writeMarkAt(blockStart_, State::Playing);
+    }
 
     schedule(blockStart_ + n);
     mixVoices(dst, frames);
@@ -977,6 +982,8 @@ void Metronome::commit(const Plan& p) noexcept {
     // A step always writes its mark, even to the tempo that was sounding: the app waits for it to
     // plan the next one (ADR-0022).
     bool mark = p.newPattern || p.takeStep || (p.newTempo && p.microBpm != microBpm_);
+    // The click a mark held the position back for: from here the position moves again (C20).
+    mark = mark || holding_;
     applyPlan(p);
     lastBeat_.store(p.beat - countInBeats_, std::memory_order_release);
 
@@ -995,6 +1002,9 @@ void Metronome::commit(const Plan& p) noexcept {
     }
     prevTick_ = p.tick;
     prevFrame_ = p.frame;
+    // The next click already sounds later than the tempo in force would put it (a step down
+    // waiting for it): this click's mark says so (C20).
+    mark = mark || holdTick() != kNoHold;
     if (mark) {
         writeMark(p.frame, State::Playing, p.tick);
     }
@@ -1002,10 +1012,10 @@ void Metronome::commit(const Plan& p) noexcept {
         return;
     }
 
-    // One click can play several sounds at the same moment. Their sum is
-    // not limited: a loud combination can go past full scale.
+    // One click can play several sounds at the same moment. Their sum is not limited here: the
+    // limiter keeps the output within full scale (finish()).
     if (p.bits != 0) {
-        addClick(p.bits, p.frame, gapAfter(p));
+        addClick(p.bits, p.frame, gapAfter(p), p.countIn);
     }
 }
 
@@ -1085,15 +1095,35 @@ Metronome::Click Metronome::nextClickAfter(std::int64_t last, const Pattern& pat
 }
 
 std::int64_t Metronome::tickAt(std::int64_t frame) const noexcept {
-    // Between two clicks, the position moves at the tempo in force from the last one, and
-    // never past the next.
+    // Between two clicks, the position moves at the tempo in force from the last one, and does
+    // not reach the next click before it sounds. When a change taken since moves that click later,
+    // it does not reach the next cell of the pattern in force either (C20).
     if (prevTick_ < 0) {
         return 0;  // nothing has sounded yet: the preset is at its start
     }
-    const std::int64_t next = plan().tick;
+    const Plan next = plan();
+    std::int64_t last = std::max(prevTick_, next.tick);
+    if (frame < next.frame) {
+        const std::int64_t cell = nextClickAfter(prevTick_, pattern_, originBeat_).tick;
+        last = std::max(prevTick_, std::min(next.tick, cell) - 1);
+    }
     const std::int64_t tick =
         anchorTick_ + framesToTicks(frame - anchorFrame_, microBpm_, sampleRate_);
-    return std::clamp(tick, prevTick_, std::max(prevTick_, next));
+    return std::clamp(tick, prevTick_, last);
+}
+
+std::int64_t Metronome::holdTick() const noexcept {
+    // The marks move the position at `microBpm_` through `pattern_`. When the next click, as it is
+    // planned now, sounds later than that reaches the next cell after the last click, a change
+    // taken since has moved it (a slower tempo, a step down, fewer cells): the position waits
+    // before that cell until the click writes its own mark (C20). Otherwise kNoHold.
+    if (prevTick_ < 0) {
+        return kNoHold;  // the first click is at the mark itself
+    }
+    const std::int64_t cell = nextClickAfter(prevTick_, pattern_, originBeat_).tick;
+    const std::int64_t reached =
+        anchorFrame_ + ticksToFrames(cell - anchorTick_, microBpm_, sampleRate_);
+    return plan().frame > reached ? cell : kNoHold;
 }
 
 std::int64_t Metronome::playedAt(std::int64_t frame) const noexcept {
@@ -1120,6 +1150,10 @@ void Metronome::writeMark(std::int64_t frame, State state, std::int64_t tick) no
     m.muted = muted_;
     m.preset = preset_;
     m.runPlayedFrames = runPlayedBase_ + m.playedFrames;
+    // Only a mark that moves can run ahead of a click.
+    const std::int64_t hold = state == State::Playing ? holdTick() : kNoHold;
+    m.holdTick = hold == kNoHold ? kNoHold : hold - countInTicks;
+    holding_ = hold != kNoHold;
     marks_.push(m);
 }
 
@@ -1165,15 +1199,19 @@ std::int64_t Metronome::voiceEnd(const Voice& v) const noexcept {
 }
 
 void Metronome::mixVoice(const Voice& v, float* dst, std::size_t frames) const noexcept {
+    // The count-in plays whatever the faders say, so it is always heard: only the master volume,
+    // and mute with it, apply to it (C7).
     for (int k = 0; k < 3; ++k) {
         if ((v.bits & kBits[k]) != 0) {
             clicks_->mixClick(dst, frames, static_cast<std::ptrdiff_t>(v.frame - blockStart_),
-                              kTypes[k], v.version[k], v.cut, fader_[k].forBlock());
+                              kTypes[k], v.version[k], v.cut,
+                              v.countIn ? GainRamp{} : fader_[k].forBlock());
         }
     }
 }
 
-void Metronome::addClick(std::uint8_t bits, std::int64_t frame, std::int64_t gap) noexcept {
+void Metronome::addClick(std::uint8_t bits, std::int64_t frame, std::int64_t gap,
+                         bool countIn) noexcept {
     // One channel (ADR-0037): whatever is still sounding stops here, with a short fade. A click
     // whose end is now known and falls inside this block is mixed now and its slot freed, so a
     // few slots are enough at any block size.
@@ -1197,7 +1235,7 @@ void Metronome::addClick(std::uint8_t bits, std::int64_t frame, std::int64_t gap
     }
 
     // Each sound in the longest version that ends before the next click.
-    Voice v{.frame = frame, .cut = kNoCut, .bits = bits};
+    Voice v{.frame = frame, .cut = kNoCut, .bits = bits, .countIn = countIn};
     for (int k = 0; k < 3; ++k) {
         if ((bits & kBits[k]) != 0) {
             v.version[k] = static_cast<std::uint8_t>(clicks_->versionFor(kTypes[k], gap));

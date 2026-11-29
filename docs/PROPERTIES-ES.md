@@ -248,7 +248,7 @@ la del tempo.
 | `clickGain[accent, beat, subdivision]` | Ganancia de cada tipo de sonido | Float, lineal (`ClickSound.gain`) | `1.0`; en el set por defecto, `1.0`, `0.7` y `0.45` (valores de tickwave; ningún documento los fija) | 0 – 1+ | DOMAIN §5 (campo `gain`), SN-3 | Inicio (va en el `SoundSet`, ADR-0018) | Sí | Sí: se aplica al mezclar, no al preparar, así que un cambio de ganancia no vuelve a preparar nada |
 | `attackMs` | Subida inicial del clic sintetizado. Desde ADR-0028 solo existe en el set por defecto: un sonido grabado empieza en su primer frame, el remuestreo no lo mueve y el cambio de tono lo mueve menos de 2 ms (0,38 ms medido, ADR-0030) | Float, ms | 1 (propio de tickwave) | ≥ 0 | EN-6 (primer clic íntegro) | Inicio | Solo en `defaultSoundSet()` | Sí (`attackMs`); no está en la documentación |
 | `masterVolume` | Volumen maestro: la ganancia final de cada bloque | Int, % | 100 | 0 – 150 | SN-4, DOMAIN §6, UI-SPEC §4.2 | Bloque, con una rampa corta (reglas, abajo) | Sí (ganancia maestra, ENGINE §5) | Sí (`setMasterVolume`) |
-| `mixerFader[accent, beat, subdivision]` | Mezcla de cada tipo de sonido | Int, %, por sonido | 100 cada uno | 0 – 150 | SN-3, UI-SPEC §4.2 | Bloque, con la misma rampa | Sí | Sí (`setMixerFader`); se aplica también a los clics de la cuenta atrás (C7) |
+| `mixerFader[accent, beat, subdivision]` | Mezcla de cada tipo de sonido | Int, %, por sonido | 100 cada uno | 0 – 150 | SN-3, UI-SPEC §4.2 | Bloque, con la misma rampa | Sí | Sí (`setMixerFader`); no a los clics de la cuenta atrás, a los que solo llega el volumen maestro (C7) |
 | `limiter` | Limitador suave: la salida nunca pasa de ±1,0 | Tope de salida, 1.0 | — | La salida nunca pasa de ±1,0 | ENGINE §5, TESTING §3 (150 % sin pasarse) | Bloque | Sí | Sí: hasta 0,9 (`kLimiterKnee`) la deja como está; por encima, la curva con una tanh hacia 1,0, sin pasarlo nunca. Un NaN sale como 0 |
 | `pitchShift` | Cambio de tono de cada sonido **sin cambiar su duración**, con Signalsmith Stretch: bloques de 30 ms, uno nuevo cada 7,5 ms, y por encima de 8 kHz se trata como ruido, no como tono. Sale exactamente el mismo número de frames. A `kC4Hz` no se toca. Hacia arriba es exacto (±3 cents); hacia abajo, menos cuanto más grave queda: hasta 70 cents tres octavas abajo (ADR-0030) | Factor `hz / kC4Hz`, de 1/8 a 8 | — | C1 – C7 | ENGINE §5, ADR-0030 | Inicio: en `setSound()`, una vez, a la frecuencia del archivo | Sí (`shiftPitch`, §13.3) | Sí |
 | `sampleConversion` | Remuestreo de cada sonido, ya con su tono, a la frecuencia de la salida, con un sinc enventanado; si la salida es más lenta que el archivo, primero quita lo que se plegaría por encima del nuevo Nyquist. El primer frame sigue siendo el de la grabación | Factor `frecuencia del sonido / frecuencia de salida` (solo las frecuencias; el tono ya no entra, ADR-0030) | — | Cualquier frecuencia de archivo, hasta 192 kHz de salida | ENGINE §5, ADR-0026, ADR-0028 | Inicio: en `setSound()`, una vez | Sí (ADR-0028) | Sí: un sinc con ventana de Kaiser, 64 cruces por cero de la frecuencia más baja a cada lado; lo que se plegaría sale por debajo de −80 dB (−98 dB medido) |
@@ -403,6 +403,8 @@ Reglas (ENGINE §9, §10):
   posición está por debajo de cero, el temporizador no corre y los frames tocados no cuentan.
 - Apagar `countIn` conserva su unidad y su longitud: el motor solo lo tiene en cuenta si `enabled` es verdadero.
 - Sonido de `countIn`: con `Bars`, acento en el primer pulso de cada compás y pulso en el resto; con `Beats`, pulso en todos (ENGINE §9). No sigue el `pattern`: ni sus silencios ni sus subdivisiones.
+- Los faders del mezclador no se aplican a la cuenta atrás: solo `masterVolume`, y el silencio con
+  él, así que siempre se oye, también con el acento o el pulso al 0 % (C7).
 - Un compás de la cuenta atrás dura lo que el `pattern` en `play()`. Un `pattern` nuevo durante la
   cuenta atrás no la cambia, y empieza a sonar en el compás 1.
 - En pausa no avanzan la posición, el temporizador ni los frames tocados. Los clics que sonaban
@@ -621,7 +623,9 @@ esto*. Se escribe cada vez que eso cambia, en el frame donde el cambio entra en 
 al llegar al compás 1 tras la cuenta atrás, al cambiar el tempo o el ritmo (también con un paso
 programado del speed trainer, §9.1), cuando Mute
 bars/beats empieza o deja de callar, en una pausa, al reanudar, al empezar otro preset (§7.1) y
-al terminar, con `stop()` o con el temporizador.
+al terminar, con `stop()` o con el temporizador. Y entre dos clics, cuando el motor toma un cambio
+que hace sonar el siguiente clic más tarde de lo que el tempo en vigor lo alcanzaría: esa marca
+retiene la posición antes del clic (`holdTick`, C20).
 
 | Campo | Tipo | Qué dice | Para qué la usa el render | En tickwave | Implementado |
 |---|---|---|---|---|---|
@@ -636,6 +640,7 @@ al terminar, con `stop()` o con el temporizador.
 | `muted` | Bool | Si Mute bars/beats calla el compás o el pulso que empieza en ese frame (§9) | No dar destello ni vibración en lo que no suena | Sí | Sí |
 | `preset` | Int | 1 tras `play()`, uno más en cada preset empezado dentro de la sesión (§7.1) | En la marca del frame que se oye, el preset que suena; en la más nueva, que el preset ya ha empezado | Sí | Sí |
 | `runPlayedFrames` | Long, frames | Frames tocados en toda la sesión hasta ese frame (§8) | El tiempo de la setlist (TM-7) | Sí | Sí |
+| `holdTick` | Long, ticks | La posición se queda antes de este tick mientras vale la marca: la siguiente celda del `pattern` tras el último clic, cuando un cambio tomado desde entonces hace sonar el siguiente clic más tarde de lo que `microBpm` lo alcanzaría. `kNoHold` si no. Se cuenta como `tick` | No encender, destellar ni vibrar por una celda antes de que suene (C20) | Sí | Sí |
 
 Reglas:
 
@@ -647,6 +652,13 @@ Reglas:
   más antigua: el hilo de audio nunca espera a que haya sitio ni descarta la nueva.
 - `marks(out, max)` copia las más nuevas, como mucho `max`, de la más antigua a la más nueva, y
   devuelve cuántas.
+- **Un cambio que retrasa el siguiente clic se dice enseguida** (C20). Un tempo o un tempo % más
+  lentos, un paso del speed trainer hacia abajo o un ritmo con menos celdas entran en el siguiente
+  clic, que entonces suena más tarde de lo que el tempo en vigor lo alcanzaría. En el bloque donde
+  el motor toma el cambio, o en el clic anterior a un paso, escribe una marca con `holdTick`, y la
+  posición espera antes de ese clic. El clic escribe su propia marca, también si el cambio se
+  retiró antes. Una sola marca así entre dos clics, vengan los cambios que vengan; ninguna para uno
+  más rápido, cuyo clic llega antes que la posición.
 - Nada para la pantalla: ni contadores, ni tiempos con formato, ni lo que falta de la cuenta
   atrás, ni el estado de un botón.
 
@@ -701,8 +713,9 @@ Reglas:
 - Android la llama por JNI, iOS por las funciones C sobre tickwave, y la web la carga en la página
   como un módulo WebAssembly propio, compilado junto con el tickwave del worklet. Las funciones C
   llegan con el puente de cada plataforma.
-- Un tempo más lento solo se sabe por su marca, en su clic: hasta entonces la posición sigue al tempo
-  de antes (C20, pendiente).
+- Una marca con `holdTick` deja la posición antes de él: tras un tempo más lento, un paso hacia
+  abajo o menos celdas, nada avanza antes de que suene el siguiente clic, y los frames tocados
+  siguen contando (C20).
 - `kTicksPerBeat` es público, en `Mark.hpp`, porque los ticks de una marca se leen con él; el
   constructor por defecto de `Pattern` está en su cabecera, para poder crear una `Mark` solo con las
   cabeceras.
@@ -1078,9 +1091,10 @@ propio lo pasa la app en el `SoundSet`. Desde
 **C7. Clics de cuenta atrás. Resuelto (2026-11-05): no siguen el patrón de la sesión.**
 En compases, el primer pulso de cada compás usa el acento y el resto el pulso. En pulsos, todos
 usan el pulso (ENGINE §9). El silencio global sí los calla: es `masterVolume` a 0, que vale para
-toda la salida (§5). Sigue sin definir si el mezclador los afecta; mientras tanto, tickwave les
-aplica los faders del acento y del pulso, como a cualquier clic de esos sonidos, hasta que se
-decida.
+toda la salida (§5). El mezclador no (decidido el 2026-11-29): los faders del acento y del pulso
+no llegan a los clics de la cuenta atrás, así que un fader al 0 % nunca quita la cuenta atrás; con
+el pulso al 0 %, una cuenta atrás en pulsos se habría quedado muda. Solo les afecta el volumen
+maestro, y el silencio con él (§7). Lo comprueba `tests/MixTest.cpp`.
 
 **C8. Valores que la documentación no define.**
 Hay que decidirlos antes de implementar:
@@ -1229,18 +1243,23 @@ Resuelto después, así que no queda nada abierto:
   con sus sonidos en un `SoundSet` (C9).
 
 
-**C20. Un tempo más lento, antes de su clic. Pendiente.**
+**C20. Un tempo más lento, antes de su clic. Resuelto (2026-11-29): una marca que retiene la posición.**
 Un cambio de tempo entra en el siguiente clic, a la distancia del tempo nuevo desde el último clic
-(ADR-0043), y su marca se escribe en ese clic. Hasta entonces vale la marca anterior, y `positionAt`
-sigue al tempo de antes. Al bajar el tempo, la posición llega por tanto al siguiente clic antes de que
-suene. A 120 BPM, si el tempo pasa a 60 BPM justo después de un clic en el segundo 1, el siguiente
-clic suena en el segundo 2; a 120 BPM habría caído en el 1,5. Del 1,5 al 2 la posición dice que ya ha
-sonado: una luz o un destello medio segundo antes, y nada nuevo en el 2, cuando suena
-(`tests/SyncTest.cpp`, `testSlowerTempo`). Lo mismo con el tempo %, el slider, un paso del speed
-trainer hacia abajo y un cambio de ritmo a menos celdas. Más rápido no pasa nada: el clic llega antes
-de que la posición lo alcance. El arreglo es del motor: cuando toma un cambio que retrasa el siguiente
-clic, puede escribir una marca enseguida, en el bloque donde lo toma, con hasta dónde puede llegar la
-posición hasta ese clic. Eso añade un campo a la marca y marcas entre clics: lo decide el dueño.
+(ADR-0043), y su marca se escribe en ese clic. Hasta entonces valía la marca anterior, y `positionAt`
+seguía al tempo de antes. Al bajar el tempo, la posición llegaba por tanto al siguiente clic antes de
+que sonara. A 120 BPM, si el tempo pasa a 60 BPM justo después de un clic en el segundo 1, el siguiente
+clic suena en el segundo 2; a 120 BPM habría caído en el 1,5. Del 1,5 al 2 la posición decía que ya
+había sonado: una luz o un destello medio segundo antes, y nada nuevo en el 2, cuando suena. Con una
+bajada mayor se adelantaba varios pulsos y saltaba atrás: de 120 a 30 BPM llegaba al compás 2 antes
+de que sonara el pulso 4 del compás 1. Lo mismo con el tempo %, el slider, un paso del speed trainer
+hacia abajo y un cambio de ritmo a menos celdas. Más rápido no pasa nada: el clic llega antes de que
+la posición lo alcance. Decidido: cuando el motor toma un cambio que retrasa el siguiente clic,
+escribe una marca enseguida, en el bloque donde lo toma (para un paso, en el clic anterior), con
+`holdTick`, la siguiente celda del patrón en vigor, y `positionAt` deja la posición antes de ella
+hasta que el clic escribe su propia marca (§10, §10.1). La posición del propio motor, para una pausa
+o un stop, tampoco la pasa. `tests/SyncTest.cpp` lo comprueba en cada frame: más lento, mucho más
+lento, en una cuenta atrás, menos celdas, un paso hacia abajo, varios cambios antes de un clic, un
+cambio retirado y una pausa.
 
 ---
 

@@ -127,9 +127,8 @@ Position at(const std::vector<Mark>& marks, std::int64_t frame) {
 }
 
 // Every click comes out within one frame of where it sounded, with what it played, and each one
-// is a new cell, later than the one before in its preset. `early` lists clicks whose position may
-// come more than a frame early (see testSlowerTempo). Returns the position of each click.
-std::vector<Position> checkClicks(const Run& r, const std::vector<std::size_t>& early = {}) {
+// is a new cell, later than the one before in its preset. Returns the position of each click.
+std::vector<Position> checkClicks(const Run& r) {
     std::vector<Position> out;
     for (std::size_t i = 0; i < r.clicks.size(); ++i) {
         const Heard& c = r.clicks[i];
@@ -138,7 +137,7 @@ std::vector<Position> checkClicks(const Run& r, const std::vector<std::size_t>& 
         CHECK(!p.muted);
         CHECK(p.sounds == c.bits);
         CHECK(p.tick >= p.cellTick);
-        if (c.frame >= 2 && std::find(early.begin(), early.end(), i) == early.end()) {
+        if (c.frame >= 2) {
             const Position q = at(r.marks, c.frame - 2);
             CHECK(q.preset != p.preset || q.cellTick < p.cellTick);
         }
@@ -315,28 +314,165 @@ void testFasterTempo() {
 
 void testSlowerTempo() {
     // [a, b, b, b] at 120 BPM, slower at 1.1 s: to 60 BPM. The next click comes a beat of 60 BPM
-    // after the last one (ADR-0043), half a second later than 120 BPM would have put it, and the
-    // mark that says so is written at that click. Until then the mark before still holds, and it
-    // runs at 120 BPM: between the two the position moves on to a click that has not sounded.
-    // At every click that did sound, the position is right.
+    // after the last one (ADR-0043), at 2 s, half a second later than 120 BPM would have put it.
+    // The engine says so at once, in the block where it takes the change: a mark that holds the
+    // position before that click (C20). The position stays on beat 3 until beat 4 sounds.
     Metronome m;
     configure(m, "[a, b, b, b]", tickwave::bpm(120));
     m.play();
     const Run r = run(m, 4 * kRate, 240, [&](std::int64_t f) {
         if (f == 52800) m.setTempo(tickwave::bpm(60));
     });
-    CHECK(r.marks.size() == 2);
-    std::size_t firstSlow = 0;
-    while (r.clicks[firstSlow].frame < r.marks[1].frame) ++firstSlow;
-    CHECK(r.clicks[firstSlow].frame == 48000 + 48000);  // a beat of 60 BPM after the click at 1 s
-    const std::vector<Position> pos = checkClicks(r, {firstSlow});
+    CHECK(r.marks.size() == 3);
+    CHECK(r.marks[1].frame == 52800);                    // where the change is taken
+    CHECK(r.marks[1].microBpm == tickwave::bpm(120));    // the tempo still sounding
+    CHECK(r.marks[1].holdTick == 3 * T);                 // beat 4 has not sounded
+    CHECK(r.marks[2].frame == 96000);                    // beat 4, a beat of 60 BPM after 1 s
+    CHECK(r.marks[2].holdTick == tickwave::kNoHold);
+    CHECK(r.marks[0].holdTick == tickwave::kNoHold);
+    const std::vector<Position> pos = checkClicks(r);
     for (std::size_t k = 0; k < pos.size(); ++k) {
         CHECK(pos[k].bar == static_cast<std::int64_t>(k / 4));
         CHECK(pos[k].beat == static_cast<int>(k % 4));
     }
-    // The gap: from where 120 BPM would have put the next click to where it sounds.
-    const Position early = at(r.marks, 72000);
-    CHECK(early.cellTick == pos[firstSlow].cellTick);
+    checkEveryFrame(r, pos);
+    // Where 120 BPM would have put beat 4, beat 3 still holds.
+    CHECK(at(r.marks, 72000).beat == 2);
+}
+
+void testMuchSlowerTempo() {
+    // The same down to 30 BPM: the next click comes 2 s after the last one. Without the hold the
+    // position would run on at 120 BPM into bar 2 and jump back when beat 4 sounds. It waits.
+    Metronome m;
+    configure(m, "[a, b, b, b]", tickwave::bpm(120));
+    m.play();
+    const Run r = run(m, 6 * kRate, 240, [&](std::int64_t f) {
+        if (f == 52800) m.setTempo(tickwave::bpm(30));
+    });
+    const std::vector<Position> pos = checkClicks(r);
+    CHECK(r.clicks[3].frame == 48000 + 96000);
+    for (std::size_t k = 0; k < pos.size(); ++k) {
+        CHECK(pos[k].bar == static_cast<std::int64_t>(k / 4));
+        CHECK(pos[k].beat == static_cast<int>(k % 4));
+    }
+    checkEveryFrame(r, pos);
+    for (std::int64_t f = 48000; f < 144000; f += 480) {
+        CHECK(at(r.marks, f).bar == 0);  // never in bar 2 before beat 4 of bar 1 has sounded
+    }
+}
+
+void testSlowerTempoInTheCountIn() {
+    // A count-in of four beats at 120 BPM, slower at 1.1 s: its last beat waits too.
+    Metronome m;
+    configure(m, "[a, b, b, b]", tickwave::bpm(120));
+    m.setCountIn(tickwave::CountInUnit::Beats, 4);
+    m.play();
+    const Run r = run(m, 6 * kRate, 240, [&](std::int64_t f) {
+        if (f == 52800) m.setTempo(tickwave::bpm(60));
+    });
+    const std::vector<Position> pos = checkClicks(r);
+    CHECK(r.clicks[3].frame == 96000);  // the count-in's last beat, a beat of 60 BPM after 1 s
+    CHECK(pos[3].bar == -1);
+    CHECK(pos[4].bar == 0);
+    checkEveryFrame(r, pos);
+    CHECK(at(r.marks, 95000).playedFrames == 0);  // bar 1 has not begun
+}
+
+void testFewerCells() {
+    // [[a, c, c, c], [b, c, c, c]] at 60 BPM; just after the third cell, at 0.5 s, the rhythm
+    // becomes [[a, c], [b, c]]. The next click is then beat 2 at 1 s, not the fourth cell at
+    // 0.75 s, which never sounds: the position stays on the third cell until beat 2.
+    Metronome m;
+    configure(m, "[[a, c, c, c], [b, c, c, c]]", tickwave::bpm(60));
+    m.play();
+    const Run r = run(m, 3 * kRate, 240, [&](std::int64_t f) {
+        if (f == 24240) m.setPattern(tickwave::Pattern::parse("[[a, c], [b, c]]"));
+    });
+    CHECK(r.clicks[2].frame == 24000);
+    CHECK(r.clicks[3].frame == 48000);
+    CHECK(r.clicks[3].bits == B);
+    const std::vector<Position> pos = checkClicks(r);
+    checkEveryFrame(r, pos);
+    CHECK(at(r.marks, 40000).cellTick == T / 2);
+}
+
+void testStepDown() {
+    // The speed trainer steps down to 60 BPM at beat 4 (setTempoAt). Beat 4 sounds a beat of
+    // 60 BPM after beat 3. The engine knows at beat 3, so beat 3's mark holds the position.
+    Metronome m;
+    configure(m, "[a, b, b, b]", tickwave::bpm(120));
+    m.play();
+    const Run r = run(m, 4 * kRate, 240, [&](std::int64_t f) {
+        if (f == 0) CHECK(m.setTempoAt(tickwave::bpm(60), 4));
+    });
+    CHECK(r.clicks[4].frame == 72000 + 48000);
+    const std::vector<Position> pos = checkClicks(r);
+    checkEveryFrame(r, pos);
+    CHECK(r.marks.size() == 3);
+    CHECK(r.marks[1].frame == 72000);  // beat 3, the click before the step
+    CHECK(r.marks[1].holdTick == 4 * T);
+    CHECK(r.marks[2].frame == 120000);
+    CHECK(r.marks[2].microBpm == tickwave::bpm(60));
+}
+
+void testAHoldIsWrittenOnceAndOnlyWhenSlower() {
+    // Four slower tempos between two clicks, as a slider dragged down: one mark holds, and the
+    // click writes the next. A faster tempo needs none: its click comes before the position.
+    Metronome m;
+    configure(m, "[a, b, b, b]", tickwave::bpm(120));
+    m.play();
+    const Run r = run(m, 3 * kRate, 240, [&](std::int64_t f) {
+        if (f == 52800) m.setTempo(tickwave::bpm(110));
+        if (f == 53760) m.setTempo(tickwave::bpm(100));
+        if (f == 54720) m.setTempo(tickwave::bpm(90));
+        if (f == 55680) m.setTempo(tickwave::bpm(80));
+        if (f == 120000) m.setTempo(tickwave::bpm(160));
+    });
+    std::size_t holds = 0;
+    for (const Mark& mk : r.marks) holds += mk.holdTick != tickwave::kNoHold ? 1 : 0;
+    CHECK(holds == 1);
+    const std::vector<Position> pos = checkClicks(r);
+    checkEveryFrame(r, pos);
+}
+
+void testAWithdrawnChangeIsReleasedAtTheClick() {
+    // Slower at 1.1 s, back to 120 BPM at 1.2 s: beat 4 sounds at 1.5 s after all. The hold
+    // written at 1.1 s ends there, with a mark of its own.
+    Metronome m;
+    configure(m, "[a, b, b, b]", tickwave::bpm(120));
+    m.play();
+    const Run r = run(m, 3 * kRate, 240, [&](std::int64_t f) {
+        if (f == 52800) m.setTempo(tickwave::bpm(60));
+        if (f == 57600) m.setTempo(tickwave::bpm(120));
+    });
+    CHECK(r.clicks[3].frame == 72000);
+    CHECK(r.marks.size() == 3);
+    CHECK(r.marks[2].frame == 72000);
+    CHECK(r.marks[2].holdTick == tickwave::kNoHold);
+    const std::vector<Position> pos = checkClicks(r);
+    checkEveryFrame(r, pos);
+}
+
+void testAPauseWhileHeld() {
+    // Slower at 1.1 s, paused at 1.7 s, after 120 BPM would have put beat 4, and resumed at 2.5 s.
+    // The pause's mark is still on beat 3, and so is everything until beat 4 sounds.
+    Metronome m;
+    configure(m, "[a, b, b, b]", tickwave::bpm(120));
+    m.play();
+    const Run r = run(m, 5 * kRate, 240, [&](std::int64_t f) {
+        if (f == 52800) m.setTempo(tickwave::bpm(60));
+        if (f == 81600) m.pause();
+        if (f == 120000) m.resume();
+    });
+    const Mark* paused = nullptr;
+    for (const Mark& mk : r.marks) {
+        if (mk.state == State::Paused) paused = &mk;
+    }
+    CHECK(paused != nullptr);
+    if (paused != nullptr) CHECK(paused->tick < 3 * T);
+    CHECK(r.clicks[3].frame == 96000 + (120000 - 81600));
+    const std::vector<Position> pos = checkClicks(r);
+    checkEveryFrame(r, pos);
 }
 
 void testRhythmChange() {
@@ -476,6 +612,13 @@ int main() {
     testCountInInBeats();
     testFasterTempo();
     testSlowerTempo();
+    testMuchSlowerTempo();
+    testSlowerTempoInTheCountIn();
+    testFewerCells();
+    testStepDown();
+    testAHoldIsWrittenOnceAndOnlyWhenSlower();
+    testAWithdrawnChangeIsReleasedAtTheClick();
+    testAPauseWhileHeld();
     testRhythmChange();
     testPause();
     testPresets();

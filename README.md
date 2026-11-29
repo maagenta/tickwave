@@ -86,6 +86,8 @@ met.stop();
 - `setMasterVolume(0..150)` es el volumen maestro y `setMixerFader(tipo, 0..150)` el de cada tipo
   de clic. Se aplican en el siguiente bloque, con una rampa de 5 ms para que no se oiga un
   chasquido. El silencio de la app es el volumen a 0: `render()` sigue, y las marcas también.
+  La cuenta atrás no pasa por los faders, solo por el volumen maestro, así que siempre se oye:
+  con el pulso al 0 %, una cuenta atrás en pulsos suena igual.
 - Si varios sonidos suenan a la vez, se suman. Al final de cada bloque, un limitador suave deja la
   salida en ±1,0: por debajo de 0,9 no toca nada, y por encima la curva hacia 1,0 sin pasarlo.
 - `setTempoAt(tempo, pulso)` es el paso del speed trainer: el tempo base cambia en el primer clic
@@ -178,8 +180,9 @@ if (const tickwave::Mark* marca = tickwave::markAt(marcas, n, frameQueSeOye)) {
 
 Durante la cuenta atrás `pos.bar` es negativo: −1 es el último compás antes del compás 1. Cada clic
 sale con menos de un frame de diferencia respecto a donde lo tocó el motor. Lo que se muestra (luces,
-contadores, tiempos, el desfase de latencia) lo decide la app. Al bajar el tempo, la posición sigue al
-tempo de antes hasta el clic donde entra el nuevo (PROPERTIES C20, pendiente).
+contadores, tiempos, el desfase de latencia) lo decide la app. Al bajar el tempo, el siguiente clic
+suena más tarde: el motor lo dice enseguida con una marca que retiene la posición antes de ese clic
+(`holdTick`), así que nada se adelanta (PROPERTIES C20).
 
 ```cmake
 target_link_libraries(mi_app PRIVATE tickwave tickwave_sync)

@@ -5,12 +5,19 @@ eligen en el sonido propio (Custom sound,
 [ADR-0027](../../docs/adr/0027-custom-sound-recorded-sounds-and-my-sounds.md)), y cada sonido de
 Metronome es además uno de los sets incorporados
 ([ADR-0047](../../docs/adr/0047-built-in-sets-are-the-metronome-sounds-at-three-pitches.md)).
-tickwave no los usa ni los lee: la app los lee con `load()` y se los pasa a `setSound()`
-([ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md),
-[ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md)). Están en este repositorio
-mientras no se decida dónde viven para las tres apps
-([ADR-0046](../../docs/adr/0046-apps-folder-one-per-platform-shared-c-bridge-esbuild.md), punto
-abierto 2).
+La biblioteca tickwave no los usa ni los lee: la app los lee con `load()` y se los pasa a
+`setSound()` ([ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md),
+[ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md)).
+
+Viven aquí, una sola copia para las tres apps y para `tickwave-cli`, que los lleva dentro
+([ADR-0046](../../docs/adr/0046-apps-folder-one-per-platform-shared-c-bridge-esbuild.md) punto 5).
+Cada una toma al compilar los `.ogg` de `metronome/` y `drums/`, y nada más de esta carpeta:
+
+| App | Cómo le llegan |
+|---|---|
+| Android | Gradle añade esta carpeta a los assets de la app |
+| iOS | El proyecto de Xcode la añade como carpeta de recursos |
+| Web | El script de compilación copia `metronome/` y `drums/` a `dist/sounds/` |
 
 | Carpeta | Grupo en la pantalla | Empieza el id |
 |---|---|---|
@@ -38,5 +45,6 @@ drums/029_808_Kick_2.ogg         →  808 Kick 2      →  drums.808_kick_2
   tal como son ([ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)).
 - Knock es el predeterminado: el set incorporado `knock` y el sonido propio, que lo usa en los
   tres papeles, acento, pulso y subdivisión (DATA-FORMAT §3).
-- El origen y la licencia de los de Drum kit van en `ASSETS.md` antes de publicar la app (`DI-5`,
+- El origen y la licencia de los de Drum kit van en `ASSETS.md` antes de publicar tickwave o la
+  app, porque los dos los llevan (`DI-5`,
   [ADR-0013](../../docs/adr/0013-open-source-and-licensing.md)); todavía no está.

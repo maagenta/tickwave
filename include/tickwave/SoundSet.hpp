@@ -38,9 +38,9 @@ struct ClickSound {
 //
 //   met.setSound({
 //       .sampleRate  = 48000,
-//       .accent      = { .sample = tickwave::load("clave.ogg"), .hz = 523.25f },
-//       .beat        = { .sample = tickwave::load("wittner.ogg"), .lengthMs = 60 },
-//       .subdivision = { .sample = tickwave::load("hihat.ogg") },
+//       .accent      = { .sample = tickwave::load("knock.ogg"), .hz = 523.25f },
+//       .beat        = { .sample = tickwave::load("woodblock.ogg"), .lengthMs = 60 },
+//       .subdivision = { .sample = tickwave::load("beep.ogg") },
 //   });
 struct SoundSet {
     int sampleRate = 48000;  // the output's rate, kMinSampleRate–kMaxSampleRate

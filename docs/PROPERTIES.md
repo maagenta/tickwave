@@ -142,9 +142,8 @@ takes them to the speaker (ENGINE §6). What is only the output's is not in this
 list, because the engine does not use it:
 
 - the buffer (`audio_buffer_profile`), which is chosen at start and never changes during
-  playback, and the hint to make it bigger (`buffer_hint_shown`): ENGINE §6, PREFERENCES
-  *Audio buffer*;
-- underruns, which the output reads every second with `getXRunCount()` where Oboe counts them (ENGINE §6, and §12 here);
+  playback: ENGINE §6, PREFERENCES *Audio buffer*;
+- underruns, which only the tests count, with `getXRunCount()` where Oboe counts them (ENGINE §6, and §12 here);
 - the frame being heard (`presentedFrame`), which the output works out and the render uses (ENGINE §7);
 - panning (SN-6), which the output applies when turning to stereo (ENGINE §6).
 
@@ -328,11 +327,11 @@ accent a fifth up (G4), the beat as it is and the subdivision a fourth down (G3)
 
 ```cpp
 met.setSound({
-    .sampleRate  = 48000,                                                        // the output rate
-    .accent      = { .sample = tickwave::load("clave.ogg"), .hz = 523.25f },     // an octave up, whole
-    .beat        = { .sample = tickwave::load("wittner.ogg"), .lengthMs = 60 },  // as recorded, cut at 60 ms
-    .subdivision = { .sample = tickwave::load("hihat.ogg") },                    // as recorded and whole
-});                                                                              // ready for the next play()
+    .sampleRate  = 48000,                                                          // the output rate
+    .accent      = { .sample = tickwave::load("knock.ogg"), .hz = 523.25f },       // an octave up, whole
+    .beat        = { .sample = tickwave::load("woodblock.ogg"), .lengthMs = 60 },  // as recorded, cut at 60 ms
+    .subdivision = { .sample = tickwave::load("beep.ogg") },                       // as recorded and whole
+});                                                                                // ready for the next play()
 ```
 
 On Android the built-in sounds are inside the APK and have no path: the app reads the bytes with
@@ -351,8 +350,8 @@ Rules:
   version 0 is the whole sound, already prepared; each one after it lasts half as long as the one
   before, down to `sampleRate / kMaxClicksPerSecond` frames or less. Each one is made from the
   whole sound with `fitLength` (§13.3): the first 12 ms as they are, the rest squeezed in time
-  with Signalsmith Stretch, or cut below 32 ms, and a final fade. The Clave,
-  362 ms: 362, 181, 91, 45, 23, 11, 6 and 3 ms. All together they take at most twice the whole
+  with Signalsmith Stretch, or cut below 32 ms, and a final fade. Knock,
+  180 ms: 180, 90, 45, 23, 11, 6 and 3 ms. All together they take at most twice the whole
   sound, in RAM.
 - **It is prepared before Play, never when Play is pressed.** The app calls `setSound()` at launch,
   with the saved preferences, and as soon as a sound, a pitch or a length changes, on the loading
@@ -746,9 +745,10 @@ use wall clocks (R1, §16). A tap while playing changes only the tempo, at the n
 
 ## 12. Diagnostics
 
-No engine property. Underruns belong to the output: it reads them every second, where Oboe counts
-them (with AAudio; not with OpenSL ES, on Android 8.0), and, if they rise steadily, the app suggests **once** a bigger buffer. It never changes the buffer by itself (ENGINE §6,
-PREFERENCES *Audio buffer*). When a rise counts as steady is still undefined (ENGINE §6).
+No engine property. Underruns belong to the output, and the app does not watch them: it never
+suggests a bigger buffer, and the buffer changes only when the user changes it (ENGINE §6,
+PREFERENCES *Audio buffer*, [ADR-0048](../../docs/adr/0048-no-dropout-warning-minimum-buffer-everywhere.md)). Only the tests count them, where Oboe
+counts them (with AAudio; not with OpenSL ES, on Android 8.0).
 
 ---
 
@@ -929,7 +929,7 @@ its commit and its SHA-256 in that folder's README) and only `src/PitchShift.cpp
 
 | Function | What it does |
 |---|---|
-| `shiftPitch(sound, hz)` | Returns the sound at `hz` instead of C4, with the same length, frame for frame: the Wittner at 523.25 Hz sounds an octave higher and still lasts 96 ms. At `kC4Hz` it returns it untouched. It allocates memory and takes a few milliseconds: it is called at load time, never on the audio thread. Throws `std::invalid_argument` if `hz` is out of range or the sound is empty or has no rate |
+| `shiftPitch(sound, hz)` | Returns the sound at `hz` instead of C4, with the same length, frame for frame: Knock at 523.25 Hz sounds an octave higher and still lasts 180 ms. At `kC4Hz` it returns it untouched. It allocates memory and takes a few milliseconds: it is called at load time, never on the audio thread. Throws `std::invalid_argument` if `hz` is out of range or the sound is empty or has no rate |
 
 **`fitLength`** (core, `tickwave/FitLength.hpp`, [ADR-0037](../../docs/adr/0037-one-channel-sounds-prepared-in-lengths.md)).
 **Exists**, with its tests (`tests/OneChannelTest.cpp`). It also includes Signalsmith Stretch.
@@ -986,9 +986,9 @@ Both **exist**, with their tests (`tests/OggDecoderTest.cpp`); `channels` is fro
 tickwave::Metronome met;
 met.setSound({                                                     // on the loading thread, before play()
     .sampleRate  = 44100,
-    .accent      = { .sample = tickwave::load("clave.ogg"), .hz = 2 * tickwave::kC4Hz },  // an octave up
-    .beat        = { .sample = tickwave::load("wittner.ogg") },                           // as recorded
-    .subdivision = { .sample = tickwave::load("hihat.ogg"), .lengthMs = 120 },            // cut at 120 ms
+    .accent      = { .sample = tickwave::load("knock.ogg"), .hz = 2 * tickwave::kC4Hz },  // an octave up
+    .beat        = { .sample = tickwave::load("woodblock.ogg") },                         // as recorded
+    .subdivision = { .sample = tickwave::load("beep.ogg"), .lengthMs = 120 },             // cut at 120 ms
 });
 met.setPattern(tickwave::Pattern::parse("[abc, [b,c,c], b, [b,s,c]]"));
 met.setTempo(tickwave::bpm(96));
@@ -1111,7 +1111,7 @@ Decided (2026-11-12): the mixer faders start at 100 % (§5). On 2026-11-13 their
 `stepBpm` 5 BPM and `maximumBpm` 135 BPM (§9.2), which are the app's (C18); and Mute bars/beats goes with N
 and M from 1 to 99 and the percentage from 5 to 95 %, in steps of 5 (§9.3).
 
-Three undefined values are no longer the engine's: the underrun threshold, the output's (ENGINE §6); the
+Three undefined values are no longer the engine's: the underrun threshold, the output's (ENGINE §6), since dropped with the warning (ADR-0048); the
 length of the vibration pulses, the render's (PREFERENCES §8); and the window and the rejection of
 extreme values in tap tempo, the app's (TP-6, TESTING §2.4).
 
@@ -1152,7 +1152,7 @@ tickwave never finds out; the next `play()` opens at the new device's native rat
 The frame being heard carries on where it was: the new stream counts from 0, and the output adds to it the
 frames tickwave had reached when its first callback arrived. What the old stream had queued
 is lost (about 32 ms with Balanced): a stumble, and then the beat carries on exact. And there is a fourth
-buffer profile, Minimum (2 bursts), which is only offered where the output counts underruns.
+buffer profile, Minimum (2 bursts), offered on every device since ADR-0048.
 
 **C13. Shape of the engine: BarSchedule or Pattern. Resolved (2026-11-28): the `Pattern`, [ADR-0044](../../docs/adr/0044-engine-plays-the-pattern-from-the-last-tempo-change.md).**
 DOMAIN §5 and ADR-0004 said the engine only understands a `BarSchedule` compiled off the audio thread.

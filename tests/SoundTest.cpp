@@ -330,9 +330,9 @@ void testGetSoundIsWhatWasSet() {
 void testWhatDidNotChangeIsNotPitchedAgain() {
     // ADR-0031 item 3, TESTING §3.
     Metronome m;
-    const auto clave = click(48000, 0, 4800);
+    const auto knock = click(48000, 0, 4800);
     const auto wood = sine(700, 48000, 4800);
-    SoundSet s = setOf(clave);
+    SoundSet s = setOf(knock);
     s.beat = {.sample = wood, .hz = 800.0f};
     const auto shifts = [] { return tickwave::detail::getShiftPitchCount(); };
 

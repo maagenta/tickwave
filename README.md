@@ -55,11 +55,11 @@ met.stop();
 
   ```cpp
   met.setSound({
-      .sampleRate  = 48000,                                                        // la de la salida
-      .accent      = { .sample = tickwave::load("clave.ogg"), .hz = 523.25f },     // una octava arriba
-      .beat        = { .sample = tickwave::load("wittner.ogg"), .lengthMs = 60 },  // cortado a 60 ms
-      .subdivision = { .sample = tickwave::load("hihat.ogg") },                    // como se grabó
-  });                                                                              // suena en el siguiente play()
+      .sampleRate  = 48000,                                                          // la de la salida
+      .accent      = { .sample = tickwave::load("knock.ogg"), .hz = 523.25f },       // una octava arriba
+      .beat        = { .sample = tickwave::load("woodblock.ogg"), .lengthMs = 60 },  // cortado a 60 ms
+      .subdivision = { .sample = tickwave::load("beep.ogg") },                       // como se grabó
+  });                                                                                // suena en el siguiente play()
   ```
 
   Lo prepara en ese momento: cambia el tono (`shiftPitch`), lo pasa a la frecuencia de la salida
@@ -198,9 +198,9 @@ corto posible (900 BPM con 16 clics por pulso: 4,2 ms). Cada clic suena con la m
 termina antes del siguiente clic que suena:
 
 ```
-Clave, 362 ms: versiones de 362, 181, 91, 45, 23, 11, 6 y 3 ms
- 120 BPM, un clic cada 500 ms  →  suena entera
- 250 BPM, un clic cada 240 ms  →  la de 181 ms
+Knock, 180 ms: versiones de 180, 90, 45, 23, 11, 6 y 3 ms
+ 120 BPM, un clic cada 500 ms  →  suena entero
+ 400 BPM, un clic cada 150 ms  →  la de 90 ms
  900 BPM, un clic cada 67 ms   →  la de 45 ms
 ```
 
@@ -237,8 +237,8 @@ Cada sonido se trata como C4 (`kC4Hz`, 261,63 Hz): a esa frecuencia suena como s
 #include "tickwave/PitchShift.hpp"
 
 // Al cargar (nunca en el hilo de audio): tarda unos milisegundos
-tickwave::DecodedSound agudo = tickwave::shiftPitch(wittner, 523.25f);   // una octava arriba
-// agudo.samples.size() == wittner.samples.size(): sigue durando lo mismo
+tickwave::DecodedSound agudo = tickwave::shiftPitch(knock, 523.25f);     // una octava arriba
+// agudo.samples.size() == knock.samples.size(): sigue durando lo mismo
 ```
 
 - Usa Signalsmith Stretch con bloques de 30 ms, que mantienen el golpe seco: en el test, un clic
@@ -271,7 +271,7 @@ tickwave::DecodedSound s = tickwave::decodeOgg(bytes.data(), bytes.size());
 - Un archivo cortado dentro del audio no se detecta: se decodifica hasta donde llega.
 - Suena igual que el original salvo la pérdida de la compresión: en el test, el clic decodificado
   tiene la misma longitud y empieza en el mismo frame, con una correlación de 0,999.
-- `load()` hace en un paso lo que la app necesita: `load("clave.ogg")` lee el archivo, lo
+- `load()` hace en un paso lo que la app necesita: `load("knock.ogg")` lee el archivo, lo
   decodifica, lo pasa a mono si es estéreo y lo devuelve listo para `.sample`. En Android, donde
   los sonidos van dentro del APK y no tienen ruta, se usa con los bytes: `load(bytes, size)`
   ([ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md)).

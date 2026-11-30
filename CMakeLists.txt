@@ -142,3 +142,74 @@ target_link_libraries(tickwave_ogg_tests PRIVATE tickwave_ogg)
 target_compile_definitions(tickwave_ogg_tests PRIVATE
     TICKWAVE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 add_test(NAME ogg_decoder COMMAND tickwave_ogg_tests)
+
+# tickwave-cli: a metronome in the terminal (cli/PROPIEDADES-CLI.md). Off by default, so an app
+# that adds tickwave never builds it nor gets miniaudio.
+#     cmake -S . -B build-cli -DTICKWAVE_BUILD_CLI=ON -DCMAKE_BUILD_TYPE=Release
+#     cmake --build build-cli --target tickwave-cli
+option(TICKWAVE_BUILD_CLI "Build tickwave-cli, the terminal metronome" OFF)
+# The output rates Knock comes prepared at, inside the binary. At any other, it prepares at start.
+set(TICKWAVE_CLI_PREPARED_RATES 44100 48000 CACHE STRING "Rates Knock is prepared at, at build time")
+
+if(TICKWAVE_BUILD_CLI)
+    # miniaudio: the speaker output, for the CLI only (third_party/miniaudio/README.md). Built
+    # apart, without tickwave's strict warnings. Only the device API: no decoders, no engine.
+    add_library(miniaudio STATIC third_party/miniaudio/miniaudio.c)
+    target_include_directories(miniaudio SYSTEM INTERFACE third_party/miniaudio)
+    target_compile_definitions(miniaudio PUBLIC
+        MA_NO_DECODING MA_NO_ENCODING MA_NO_GENERATION MA_NO_RESOURCE_MANAGER MA_NO_NODE_GRAPH
+        MA_NO_ENGINE)
+    target_compile_options(miniaudio PRIVATE -w)
+    find_package(Threads REQUIRED)
+    target_link_libraries(miniaudio PRIVATE Threads::Threads)
+    if(APPLE)
+        # Linked, not opened at run time: the frameworks show in `otool -L`, and it notarizes.
+        target_compile_definitions(miniaudio PUBLIC MA_NO_RUNTIME_LINKING)
+        target_link_libraries(miniaudio PUBLIC
+            "-framework CoreFoundation" "-framework CoreAudio" "-framework AudioToolbox")
+    elseif(NOT WIN32)
+        # ALSA and PulseAudio are opened at run time, whichever the system has.
+        target_link_libraries(miniaudio PRIVATE ${CMAKE_DL_LIBS} m)
+    endif()
+
+    # Inside the binary: every built-in sound, and Knock prepared at build time. A small tool runs
+    # setSound() and savePrepared() for each rate, and embed.cmake turns the bytes and the sounds
+    # into embedded.cpp. Both run again when tickwave or a sound changes, so the bytes never fall
+    # behind kPrepareVersion.
+    set(cli_sounds_dir "${CMAKE_CURRENT_SOURCE_DIR}/sounds")
+    file(GLOB cli_sounds CONFIGURE_DEPENDS "${cli_sounds_dir}/metronome/*.ogg" "${cli_sounds_dir}/drums/*.ogg")
+    set(cli_knock "${cli_sounds_dir}/metronome/000_Knock.ogg")
+    set(cli_out "${CMAKE_CURRENT_BINARY_DIR}/cli")
+    add_executable(tickwave-cli-prepare cli/prepare.cpp)
+    target_link_libraries(tickwave-cli-prepare PRIVATE tickwave tickwave_ogg)
+    set(cli_prepared "")
+    foreach(rate IN LISTS TICKWAVE_CLI_PREPARED_RATES)
+        add_custom_command(OUTPUT "${cli_out}/knock_${rate}.bin"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${cli_out}"
+            COMMAND tickwave-cli-prepare "${cli_knock}" ${rate} "${cli_out}/knock_${rate}.bin"
+            DEPENDS tickwave-cli-prepare "${cli_knock}"
+            COMMENT "Preparing Knock at ${rate} Hz for tickwave-cli"
+            VERBATIM)
+        list(APPEND cli_prepared "${cli_out}/knock_${rate}.bin")
+    endforeach()
+    add_custom_command(OUTPUT "${cli_out}/embedded.cpp"
+        COMMAND ${CMAKE_COMMAND} "-DOUT=${cli_out}/embedded.cpp" "-DSOUNDS_DIR=${cli_sounds_dir}"
+            "-DBIN_DIR=${cli_out}" "-DRATES=${TICKWAVE_CLI_PREPARED_RATES}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cli/embed.cmake"
+        DEPENDS ${cli_prepared} ${cli_sounds} cli/embed.cmake
+        COMMENT "Embedding the built-in sounds in tickwave-cli"
+        VERBATIM)
+
+    add_executable(tickwave-cli cli/main.cpp cli/SoundFile.cpp "${cli_out}/embedded.cpp")
+    target_include_directories(tickwave-cli PRIVATE cli)
+    # nlohmann/json, to read --sound (third_party/nlohmann_json/README.md). Header only; SYSTEM, so
+    # tickwave's strict warnings do not apply to it.
+    target_include_directories(tickwave-cli SYSTEM PRIVATE third_party/nlohmann_json)
+    target_link_libraries(tickwave-cli PRIVATE tickwave tickwave_ogg tickwave_sync miniaudio)
+    target_compile_options(tickwave-cli PRIVATE -Wall -Wextra -Wpedantic)
+    # Every library of ours is static already. On Linux the C++ runtime goes inside too; macOS
+    # has no static libc++, and every Mac carries the system one.
+    if(NOT APPLE AND NOT WIN32)
+        target_link_options(tickwave-cli PRIVATE -static-libstdc++ -static-libgcc)
+    endif()
+endif()

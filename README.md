@@ -1,290 +1,290 @@
 # tickwave
 
-Librería C++20 para el metrónomo de la app. Prepara los sonidos del clic (acento, pulso y
-subdivisión) a partir de sonidos grabados, con su tono y su corte, y los reproduce como PCM mono
-en los tiempos del tempo y del compás. Sin sonidos, toca unos clics sintetizados en el código.
-El núcleo (`tickwave`) solo usa Signalsmith Stretch, copiado en `third_party/`, para cambiar el
-tono de un sonido sin cambiar su duración (ver *Cambiar el tono*) y para acortarlo sin cortarlo
-(ver *Un solo canal*). La pieza opcional
-`tickwave_ogg` decodifica sonidos OGG con stb_vorbis, también copiado en `third_party/` (ver
-*Sonidos OGG*). La pieza opcional `tickwave_sync` dice dónde va la música en un frame, a partir de
-las marcas (ver *Dónde va la música*).
+C++20 library for the app's metronome. It prepares the click sounds (accent, beat and
+subdivision) from recorded sounds, with their pitch and their cut, and plays them as mono PCM
+at the times of the tempo and the bar. Without sounds, it plays a few clicks synthesized in code.
+The core (`tickwave`) only uses Signalsmith Stretch, copied into `third_party/`, to change the
+pitch of a sound without changing its length (see *Changing the pitch*) and to shorten it without
+cutting it off (see *One channel*). The optional piece
+`tickwave_ogg` decodes OGG sounds with stb_vorbis, also copied into `third_party/` (see
+*OGG sounds*). The optional piece `tickwave_sync` says where the music is in a frame, from
+the marks (see *Where the music is*).
 
-## Uso
+## Usage
 
-El ritmo de un compás se escribe como una lista. Cada elemento es un pulso (1 a 16 por
-compás). Dentro de un pulso, las letras que van juntas suenan a la vez, y una sublista
-divide el pulso en partes iguales:
+The rhythm of a bar is written as a list. Each element is a beat (1 to 16 per
+bar). Inside a beat, letters written together sound at the same time, and a sublist
+divides the beat into equal parts:
 
 ```
-[a, b, b, b]                  4 pulsos: acento, pulso, pulso, pulso
-[abc, abc, ab, ab, ac]        5 pulsos; cada uno suena con varios sonidos a la vez
-[a, [b,c,c], b, [b,s,c]]      4 pulsos; el 2.º y el 4.º se dividen en 3 clics
+[a, b, b, b]                  4 beats: accent, beat, beat, beat
+[abc, abc, ab, ab, ac]        5 beats; each one sounds with several sounds at once
+[a, [b,c,c], b, [b,s,c]]      4 beats; the 2nd and the 4th are divided into 3 clicks
 ```
 
-Letras: `a` acento, `b` pulso, `c` subdivisión, `s` silencio (solo, nunca mezclado).
-No hay acento automático: suena como acento lo que escribas con `a`.
+Letters: `a` accent, `b` beat, `c` subdivision, `s` silence (alone, never mixed).
+There is no automatic accent: what you write with `a` sounds as an accent.
 
 ```cpp
 #include "tickwave/Metronome.hpp"
 
 tickwave::Metronome met;                                  // 120 BPM, [a, b, b, b]
 met.setPattern(tickwave::Pattern::parse("[a, [b,c,c], b, [b,s,c]]"));
-met.setTempo(tickwave::bpm(78));                          // 1 a 900 pulsos por minuto
-met.play();                                               // toma el sonido preparado y empieza
+met.setTempo(tickwave::bpm(78));                          // 1 to 900 beats per minute
+met.play();                                               // takes the prepared sound and starts
 
-// En el hilo de audio, en cada bloque de `frames` muestras:
-met.render(bloque, frames);
+// On the audio thread, in each block of `frames` samples:
+met.render(block, frames);
 
-met.pause();                                              // se queda donde está
-met.resume();                                             // sigue desde ahí, sin cuenta atrás
+met.pause();                                              // stays where it is
+met.resume();                                             // goes on from there, no count-in
 met.stop();
 ```
 
-- `setTempo` (micro-BPM: `bpm(78)` son 78 BPM, de 1 a 900) y `setPattern` se aplican en el **siguiente clic**.
-- `setTempo` admite decimales: `setTempo(123300000)` son 123,3 BPM.
-- `setTempoPercent` (10–200 %) escala el tempo para practicar: `setTempo(bpm(137))` y
-  `setTempoPercent(90)` suenan a 123,3 BPM. Se aplica en el **siguiente clic**, y cada cambio
-  de tempo se vuelve a escalar con el porcentaje activo. `getTempoAfterPercent()` da el tempo que
-  suena; puede pasar del máximo de la app, pero no de 900 BPM.
-- `setSound` recibe el sonido en un `SoundSet`: la frecuencia de la salida y, para cada tipo de
-  clic, el sonido decodificado, su tono, su ganancia y su corte
+- `setTempo` (micro-BPM: `bpm(78)` is 78 BPM, from 1 to 900) and `setPattern` apply on the **next click**.
+- `setTempo` accepts decimals: `setTempo(123300000)` is 123.3 BPM.
+- `setTempoPercent` (10-200 %) scales the tempo for practice: `setTempo(bpm(137))` and
+  `setTempoPercent(90)` sound at 123.3 BPM. It applies on the **next click**, and each tempo
+  change is scaled again with the active percentage. `getTempoAfterPercent()` gives the tempo that
+  sounds; it can go past the app's maximum, but not past 900 BPM.
+- `setSound` takes the sound in a `SoundSet`: the output's sample rate and, for each kind of
+  click, the decoded sound, its pitch, its gain and its cut
   ([ADR-0028](../docs/adr/0028-sound-reaches-tickwave-decoded.md),
-  [ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md)). Lo que no se pone queda como
-  se grabó (`kC4Hz`), entero (`lengthMs = 0`) y con ganancia 1:
+  [ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md)). What is not set stays as
+  recorded (`kC4Hz`), whole (`lengthMs = 0`) and with gain 1:
 
   ```cpp
   met.setSound({
-      .sampleRate  = 48000,                                                          // la de la salida
-      .accent      = { .sample = tickwave::load("knock.ogg"), .hz = 523.25f },       // una octava arriba
-      .beat        = { .sample = tickwave::load("woodblock.ogg"), .lengthMs = 60 },  // cortado a 60 ms
-      .subdivision = { .sample = tickwave::load("beep.ogg") },                       // como se grabó
-  });                                                                                // suena en el siguiente play()
+      .sampleRate  = 48000,                                                          // the output's
+      .accent      = { .sample = tickwave::load("knock.ogg"), .hz = 523.25f },       // an octave up
+      .beat        = { .sample = tickwave::load("woodblock.ogg"), .lengthMs = 60 },  // cut to 60 ms
+      .subdivision = { .sample = tickwave::load("beep.ogg") },                       // as recorded
+  });                                                                                // sounds on the next play()
   ```
 
-  Lo prepara en ese momento: cambia el tono (`shiftPitch`), lo pasa a la frecuencia de la salida
-  (un sinc con ventana, que filtra lo que se plegaría) y lo corta con un fundido de 2 ms; después
-  hace todas sus duraciones (ver *Un solo canal*). Lo que no cambió desde la última vez no se
-  vuelve a hacer. Se llama desde el hilo de carga, también mientras se llama a `play()`, que toma
-  el último sonido preparado del todo, así que Play no espera. Un sonido no válido lanza
-  `std::invalid_argument` y deja el que había. Sin `setSound()`, suena `defaultSoundSet()`.
-- `setCountIn` define la cuenta atrás y se aplica en el siguiente `play()`:
-  `setCountIn(CountInUnit::Bars, 2)` o `setCountIn(CountInUnit::Beats, 4)`, de 1 a 99.
-  `setCountIn(false)` la apaga y `setCountIn(true)` la vuelve a encender con el mismo valor.
-  En compases se acentúa el primer pulso de cada compás; en pulsos, ninguno.
-- `setTimer` define el temporizador y se aplica en el siguiente `play()`: `setTimer({.enabled =
-  true, .bars = 16})` para tras 16 compases, `setTimer({.enabled = true, .unit =
-  tickwave::TimerUnit::Time, .seconds = 90})` tras 1:30 tocados, en ese frame exacto. Cuenta
-  desde el compás 1, sin la cuenta atrás ni las pausas.
-- `setMute` define Mute bars/beats entero: compases regulares (tocar N, callar M) y compases y
-  pulsos al azar, con un porcentaje que puede subir desde 0 % (*Increase over*). Callar un pulso
-  calla sus subdivisiones; la cuenta atrás nunca se calla. Con la misma semilla (`.seed`) se callan
-  siempre los mismos; sin ella, tickwave sortea una en cada `play()`, y `getMuteSeed()` la devuelve.
-- `play()` empieza siempre desde el principio, también en pausa. `pause()` congela la
-  posición: los clics que sonaban terminan y no suena nada nuevo. `resume()` sigue desde ahí,
-  sin cuenta atrás. `stop()` termina la sesión.
-- `setMasterVolume(0..150)` es el volumen maestro y `setMixerFader(tipo, 0..150)` el de cada tipo
-  de clic. Se aplican en el siguiente bloque, con una rampa de 5 ms para que no se oiga un
-  chasquido. El silencio de la app es el volumen a 0: `render()` sigue, y las marcas también.
-  La cuenta atrás no pasa por los faders, solo por el volumen maestro, así que siempre se oye:
-  con el pulso al 0 %, una cuenta atrás en pulsos suena igual.
-- Si varios sonidos suenan a la vez, se suman. Al final de cada bloque, un limitador suave deja la
-  salida en ±1,0: por debajo de 0,9 no toca nada, y por encima la curva hacia 1,0 sin pasarlo.
-- `setTempoAt(tempo, pulso)` es el paso del speed trainer: el tempo base cambia en el primer clic
-  de ese pulso, contado desde el compás 1, como hace `setTempo()`, y escribe su marca.
-  `cancelTempoAt()` lo retira. La app decide qué tempo y cuándo; tickwave, que caiga en ese pulso
+  It prepares it at that moment: it changes the pitch (`shiftPitch`), moves it to the output's
+  sample rate (a windowed sinc, which filters what would fold back) and cuts it with a 2 ms fade;
+  then it makes all its lengths (see *One channel*). What has not changed since the last time is
+  not done again. It is called from the loading thread, also while `play()` is being called, which
+  takes the last sound that is fully prepared, so Play does not wait. An invalid sound throws
+  `std::invalid_argument` and keeps the one that was there. Without `setSound()`, `defaultSoundSet()` sounds.
+- `setCountIn` sets the count-in and applies on the next `play()`:
+  `setCountIn(CountInUnit::Bars, 2)` or `setCountIn(CountInUnit::Beats, 4)`, from 1 to 99.
+  `setCountIn(false)` turns it off and `setCountIn(true)` turns it on again with the same value.
+  In bars the first beat of each bar is accented; in beats, none.
+- `setTimer` sets the timer and applies on the next `play()`: `setTimer({.enabled =
+  true, .bars = 16})` to stop after 16 bars, `setTimer({.enabled = true, .unit =
+  tickwave::TimerUnit::Time, .seconds = 90})` after 1:30 played, at that exact frame. It counts
+  from bar 1, without the count-in or the pauses.
+- `setMute` sets the whole of Mute bars/beats: regular bars (play N, mute M) and random bars and
+  beats, with a percentage that can grow from 0 % (*Increase over*). Muting a beat
+  mutes its subdivisions; the count-in is never muted. With the same seed (`.seed`) the same ones
+  are always muted; without it, tickwave draws one at each `play()`, and `getMuteSeed()` returns it.
+- `play()` always starts from the beginning, also when paused. `pause()` freezes the
+  position: the clicks that were sounding end and nothing new sounds. `resume()` goes on from there,
+  with no count-in. `stop()` ends the session.
+- `setMasterVolume(0..150)` is the master volume and `setMixerFader(type, 0..150)` the one of each
+  kind of click. They apply in the next block, with a 5 ms ramp so that no
+  click is heard. The app's mute is the volume at 0: `render()` goes on, and so do the marks.
+  The count-in does not go through the faders, only through the master volume, so it is always heard:
+  with the beat at 0 %, a count-in in beats sounds the same.
+- If several sounds play at once, they are added. At the end of each block, a soft limiter keeps the
+  output within ±1.0: below 0.9 it does nothing, and above it the curve bends toward 1.0 without passing it.
+- `setTempoAt(tempo, beat)` is the speed trainer's step: the base tempo changes at the first click
+  of that beat, counted from bar 1, as `setTempo()` does, and it writes its mark.
+  `cancelTempoAt()` takes it back. The app decides which tempo and when; tickwave makes it fall on that beat
   ([ADR-0022](../docs/adr/0022-speed-trainer-split-app-engine.md)).
-- `play()` y `stop()` no pueden llamarse a la vez que `render()`; los ajustes, `startPreset`,
-  `setTempoAt`, `pause()`, `resume()` y `preview()` sí. `setSound()` y `savePrepared()` se llaman
-  desde cualquier hilo menos el de audio. `marks()` e `isPreviewing()`, desde cualquiera.
+- `play()` and `stop()` cannot be called at the same time as `render()`; the settings, `startPreset`,
+  `setTempoAt`, `pause()`, `resume()` and `preview()` can. `setSound()` and `savePrepared()` are called
+  from any thread but the audio one. `marks()` and `isPreviewing()`, from any.
 
-La referencia completa de propiedades y métodos está en [docs/PROPERTIES.md](docs/PROPERTIES.md)
-(en español, [docs/PROPERTIES-ES.md](docs/PROPERTIES-ES.md)).
+The complete reference of properties and methods is in [docs/PROPERTIES.md](docs/PROPERTIES.md)
+(in Spanish, [docs/PROPERTIES-ES.md](docs/PROPERTIES-ES.md)).
 
-## Escucha previa
+## Preview
 
-Con el metrónomo parado, `preview(sonido, tipo)` hace sonar una vez un sonido de un `SoundSet`,
-para oír lo que se ajusta, y `previewSet(sonido)` los tres seguidos, a 250 ms
+With the metronome stopped, `preview(sound, type)` makes one sound of a `SoundSet` play once,
+to hear what is being adjusted, and `previewSet(sound)` the three in a row, 250 ms apart
 ([ADR-0023](../docs/adr/0023-previews-only-while-stopped.md)):
 
 ```cpp
-tickwave::SoundSet probando = met.getSound();
-probando.accent.hz = 600.0f;
-met.preview(probando, tickwave::ClickType::Accent);  // suena ya; getSound() no cambia
+tickwave::SoundSet trying = met.getSound();
+trying.accent.hz = 600.0f;
+met.preview(trying, tickwave::ClickType::Accent);  // sounds now; getSound() does not change
 ```
 
-- Sale por `render()`: le afectan el volumen, el fader de su sonido y el limitador. Mientras
-  `isPreviewing()` sea `true`, la salida llama a `render()` aunque el metrónomo esté parado.
-- Sonando o en pausa devuelve `false` y no hace nada. Una nueva corta a la que suena, y `play()`
-  también. No escribe marcas.
+- It goes out through `render()`: the volume, the fader of its sound and the limiter affect it. While
+  `isPreviewing()` is `true`, the output calls `render()` even if the metronome is stopped.
+- While playing or paused it returns `false` and does nothing. A new one cuts the one that is sounding, and `play()`
+  does too. It writes no marks.
 
-## Presets dentro de una sesión
+## Presets within a session
 
-En el modo en vivo, una setlist suena sin parar entre una canción y la siguiente
-([ADR-0020](../docs/adr/0020-live-mode-switches-presets-in-one-run.md)). `startPreset` empieza
-otro preset desde su principio, con su cuenta atrás, en un momento musical, y su primer clic cae
-justo donde habría caído el siguiente primer pulso:
+In live mode, a setlist plays without stopping from one song to the next
+([ADR-0020](../docs/adr/0020-live-mode-switches-presets-in-one-run.md)). `startPreset` starts
+another preset from its beginning, with its count-in, at a musical moment, and its first click falls
+exactly where the next first beat would have fallen:
 
 ```cpp
 const tickwave::Preset slowBlues{
     .pattern = tickwave::Pattern::parse("[a, b, s, b]"),
     .tempo   = tickwave::bpm(74),
-    .countIn = {.enabled = true, .n = 2},           // lo que no se pone queda por defecto
+    .countIn = {.enabled = true, .n = 2},           // what is not set stays at its default
     .timer   = {.enabled = true, .bars = 12},
 };
 
-met.startPreset(slowBlues, tickwave::At::Now);       // parado: lo que empieza el siguiente play()
+met.startPreset(slowBlues, tickwave::At::Now);       // stopped: what the next play() starts
 met.play();
-met.startPreset(funkGroove, tickwave::At::EndOfPreset);  // cuando acaben los 12 compases
-met.startPreset(funkGroove, tickwave::At::EndOfBar);     // ⏭: al final de este compás
-met.startPreset(encore, tickwave::At::Now);              // ⏭ otra vez: ya
-met.cancelPending();                                     // retira el que espera: nada empieza
+met.startPreset(funkGroove, tickwave::At::EndOfPreset);  // when the 12 bars are over
+met.startPreset(funkGroove, tickwave::At::EndOfBar);     // ⏭: at the end of this bar
+met.startPreset(encore, tickwave::At::Now);              // ⏭ again: now
+met.cancelPending();                                     // takes back the one that waits: nothing starts
 ```
 
-- Hay un solo preset pendiente: otro `startPreset` lo sustituye, `cancelPending()` lo retira y
-  `stop()` lo descarta. Si no hay ninguno, `cancelPending()` no hace nada. Un preset que ya ha
-  empezado no se deshace.
-- El porcentaje de tempo y el sonido no son del preset: siguen como estaban.
-- Un ajuste mientras hay un preset pendiente cambia lo que suena, no el preset que espera.
+- There is only one pending preset: another `startPreset` replaces it, `cancelPending()` takes it
+  back and `stop()` discards it. If there is none, `cancelPending()` does nothing. A preset that has
+  already started is not undone.
+- The tempo percentage and the sound do not belong to the preset: they stay as they were.
+- A setting made while a preset is pending changes what sounds, not the preset that waits.
 
-## Marcas
+## Marks
 
-tickwave solo hace sonido. Lo que se ve lo calcula la app con las marcas y el frame que se oye.
-Una marca dice *desde este frame, suena esto*: el tempo, el ritmo, la posición, los frames tocados
-y el preset. Se escribe cuando algo de eso cambia, en el frame donde cambia:
+tickwave only makes sound. What is seen is worked out by the app from the marks and the frame that is heard.
+A mark says *from this frame, this sounds*: the tempo, the rhythm, the position, the frames played
+and the preset. It is written when any of that changes, at the frame where it changes:
 
 ```cpp
-tickwave::Mark marcas[tickwave::Metronome::kMaxMarks];
-const std::size_t n = met.marks(marcas, tickwave::Metronome::kMaxMarks);  // de la más antigua a la más nueva
+tickwave::Mark marks[tickwave::Metronome::kMaxMarks];
+const std::size_t n = met.marks(marks, tickwave::Metronome::kMaxMarks);  // from the oldest to the newest
 ```
 
-El anillo guarda 64 marcas; con el anillo lleno, la nueva se escribe sobre la más antigua.
+The ring keeps 64 marks; when the ring is full, the new one is written over the oldest.
 
-## Dónde va la música
+## Where the music is
 
-`tickwave_sync` es una librería aparte ([ADR-0045](../docs/adr/0045-tickwave-sync-says-where-the-music-is.md)):
-con las marcas y el frame que se oye, que da la salida, dice qué clic suena. No hace sonido, no
-guarda nada y no necesita el motor, solo sus cabeceras, así que en la web la página la carga sola,
-como un WebAssembly pequeño.
+`tickwave_sync` is a separate library ([ADR-0045](../docs/adr/0045-tickwave-sync-says-where-the-music-is.md)):
+with the marks and the frame that is heard, which the output gives, it says which click is sounding. It makes no sound,
+keeps nothing and does not need the engine, only its headers, so on the web the page loads it alone,
+as a small WebAssembly.
 
 ```cpp
 #include "tickwave/Sync.hpp"
 
-if (const tickwave::Mark* marca = tickwave::markAt(marcas, n, frameQueSeOye)) {
-    const tickwave::Position pos = tickwave::positionAt(*marca, frameQueSeOye, sampleRate);
-    // pos.bar, pos.beat, pos.cell: compás, pulso y celda, desde 0
-    // pos.sounds: lo que toca esa celda; pos.muted: si Mute la calla
-    // un pos.cellTick nuevo es el clic siguiente
+if (const tickwave::Mark* mark = tickwave::markAt(marks, n, frameHeard)) {
+    const tickwave::Position pos = tickwave::positionAt(*mark, frameHeard, sampleRate);
+    // pos.bar, pos.beat, pos.cell: bar, beat and cell, from 0
+    // pos.sounds: what that cell plays; pos.muted: whether Mute silences it
+    // a new pos.cellTick is the next click
 }
 ```
 
-Durante la cuenta atrás `pos.bar` es negativo: −1 es el último compás antes del compás 1. Cada clic
-sale con menos de un frame de diferencia respecto a donde lo tocó el motor. Lo que se muestra (luces,
-contadores, tiempos, el desfase de latencia) lo decide la app. Al bajar el tempo, el siguiente clic
-suena más tarde: el motor lo dice enseguida con una marca que retiene la posición antes de ese clic
-(`holdTick`), así que nada se adelanta (PROPERTIES C20).
+During the count-in `pos.bar` is negative: −1 is the last bar before bar 1. Each click
+comes out less than one frame away from where the engine played it. What is shown (lights,
+counters, times, the latency offset) is decided by the app. When the tempo goes down, the next click
+sounds later: the engine says so at once with a mark that holds the position before that click
+(`holdTick`), so nothing runs ahead (PROPERTIES C20).
 
 ```cmake
-target_link_libraries(mi_app PRIVATE tickwave tickwave_sync)
+target_link_libraries(my_app PRIVATE tickwave tickwave_sync)
 ```
 
-## Un solo canal
+## One channel
 
-Suena un clic cada vez: un clic nuevo para el que estaba sonando
-([ADR-0037](../docs/adr/0037-one-channel-sounds-prepared-in-lengths.md)). Los sonidos de un mismo
-clic, como una celda `abc`, suenan juntos. Para que un clic no se corte de golpe, `setSound()`
-prepara cada sonido en varias duraciones, cada una la mitad de la anterior, hasta el hueco más
-corto posible (900 BPM con 16 clics por pulso: 4,2 ms). Cada clic suena con la más larga que
-termina antes del siguiente clic que suena:
+One click sounds at a time: a new click cuts the one that was sounding
+([ADR-0037](../docs/adr/0037-one-channel-sounds-prepared-in-lengths.md)). The sounds of one same
+click, like an `abc` cell, sound together. So that a click is not cut off abruptly, `setSound()`
+prepares each sound in several lengths, each half the one before, down to the shortest gap
+possible (900 BPM with 16 clicks per beat: 4.2 ms). Each click sounds with the longest one that
+ends before the next click that sounds:
 
 ```
-Knock, 180 ms: versiones de 180, 90, 45, 23, 11, 6 y 3 ms
- 120 BPM, un clic cada 500 ms  →  suena entero
- 400 BPM, un clic cada 150 ms  →  la de 90 ms
- 900 BPM, un clic cada 67 ms   →  la de 45 ms
+Knock, 180 ms: versions of 180, 90, 45, 23, 11, 6 and 3 ms
+ 120 BPM, a click every 500 ms  →  sounds whole
+ 400 BPM, a click every 150 ms  →  the 90 ms one
+ 900 BPM, a click every 67 ms   →  the 45 ms one
 ```
 
-- Cada versión deja los primeros 12 ms, el golpe, como se grabaron, y comprime el resto en el
-  tiempo con Signalsmith Stretch, sin cambiar el tono (`fitLength`, en
-  `tickwave/FitLength.hpp`). Por debajo de 32 ms no hay sitio para Signalsmith y se corta.
-  Siempre termina con un fundido.
-- Un silencio (`s`) no acorta el clic de antes: cuenta el siguiente clic que suena. Un clic que
-  calla *Mute bars/beats* sí cuenta, porque cuando empieza el de antes todavía no se sabe.
-- Si el siguiente clic llega antes de lo previsto (un tempo o un ritmo cambiado después de
-  empezar el clic, un preset con `At::Now`), el que sonaba se apaga en 1,5 ms.
-- Las versiones están en memoria (RAM): entre todas, como mucho el doble del sonido entero.
-  `render()` solo elige una y la copia; no reserva memoria.
-- tickwave no escribe en disco, pero la app puede guardar el sonido preparado entre un arranque
-  y el siguiente ([ADR-0038](../docs/adr/0038-prepared-sound-kept-between-launches.md)): `savePrepared()` se lo da como bytes, y al arrancar
-  `setSound(set, guardado)` los usa si salieron de ese mismo sonido, o lo prepara de nuevo. Los
-  bytes llevan una huella (FNV-1a de 64 bits) de todo lo que lee la preparación y de
-  `kPrepareVersion`, y un CRC-32; unos bytes cortados, dañados o de otro sonido nunca lanzan.
+- Each version leaves the first 12 ms, the strike, as recorded, and compresses the rest in
+  time with Signalsmith Stretch, without changing the pitch (`fitLength`, in
+  `tickwave/FitLength.hpp`). Below 32 ms there is no room for Signalsmith and it is cut.
+  It always ends with a fade.
+- A silence (`s`) does not shorten the click before it: the next click that sounds counts. A click
+  that *Mute bars/beats* silences does count, because when the one before starts it is not yet known.
+- If the next click arrives earlier than expected (a tempo or a rhythm changed after
+  the click started, a preset with `At::Now`), the one that was sounding is faded out in 1.5 ms.
+- The versions are in memory (RAM): all together, at most twice the whole sound.
+  `render()` only picks one and copies it; it does not allocate memory.
+- tickwave does not write to disk, but the app can keep the prepared sound between one launch
+  and the next ([ADR-0038](../docs/adr/0038-prepared-sound-kept-between-launches.md)): `savePrepared()` gives it as bytes, and at launch
+  `setSound(set, saved)` uses them if they came from that same sound, or prepares it again. The
+  bytes carry a fingerprint (64-bit FNV-1a) of everything the preparation reads and of
+  `kPrepareVersion`, and a CRC-32; bytes that are cut, damaged or from another sound never throw.
 
   ```cpp
-  std::vector<std::uint8_t> guardado = leerArchivo(cache / "prepared.bin");  // vacío si no hay
-  if (!met.setSound(set, guardado)) {                     // no valían: lo ha preparado de nuevo
-      escribirArchivo(cache / "prepared.bin", met.savePrepared());
+  std::vector<std::uint8_t> saved = readFile(cache / "prepared.bin");  // empty if there is none
+  if (!met.setSound(set, saved)) {                        // they were no good: prepared again
+      writeFile(cache / "prepared.bin", met.savePrepared());
   }
   ```
 
-## Cambiar el tono
+## Changing the pitch
 
-Cada sonido se trata como C4 (`kC4Hz`, 261,63 Hz): a esa frecuencia suena como se grabó.
-`shiftPitch` lo pone a otra frecuencia, de C1 a C7, **sin cambiar su duración**
+Each sound is treated as C4 (`kC4Hz`, 261.63 Hz): at that frequency it sounds as recorded.
+`shiftPitch` sets it to another frequency, from C1 to C7, **without changing its length**
 ([ADR-0030](../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)):
 
 ```cpp
 #include "tickwave/PitchShift.hpp"
 
-// Al cargar (nunca en el hilo de audio): tarda unos milisegundos
-tickwave::DecodedSound agudo = tickwave::shiftPitch(knock, 523.25f);     // una octava arriba
-// agudo.samples.size() == knock.samples.size(): sigue durando lo mismo
+// At load time (never on the audio thread): it takes a few milliseconds
+tickwave::DecodedSound high = tickwave::shiftPitch(knock, 523.25f);     // an octave up
+// high.samples.size() == knock.samples.size(): it still lasts the same
 ```
 
-- Usa Signalsmith Stretch con bloques de 30 ms, que mantienen el golpe seco: en el test, un clic
-  subido tres octavas mueve su ataque 0,38 ms.
-- Hacia arriba el tono es exacto; hacia abajo, menos cuanto más grave queda: hasta 70 cents tres
-  octavas abajo.
-- A `kC4Hz` devuelve el sonido sin tocar.
-- El rango va de C1 a C7: `kMinPitchHz` (32,70 Hz) a `kMaxPitchHz` (2 093 Hz).
-- Signalsmith Stretch: commits, SHA-256 y cómo actualizarlo en
+- It uses Signalsmith Stretch with 30 ms blocks, which keep the strike crisp: in the test, a click
+  raised three octaves moves its attack by 0.38 ms.
+- Upward the pitch is exact; downward, less so the lower it goes: up to 70 cents three
+  octaves down.
+- At `kC4Hz` it returns the sound untouched.
+- The range goes from C1 to C7: `kMinPitchHz` (32.70 Hz) to `kMaxPitchHz` (2,093 Hz).
+- Signalsmith Stretch: commits, SHA-256 and how to update it in
   [third_party/signalsmith/README.md](third_party/signalsmith/README.md).
 
-## Sonidos OGG
+## OGG sounds
 
-Los sets de sonidos de la app son archivos Ogg Vorbis
-([ADR-0026](../docs/adr/0026-sound-sets-ogg-vorbis.md)). `tickwave_ogg` los convierte en muestras
-mono, una vez, al cargar:
+The app's sound sets are Ogg Vorbis files
+([ADR-0026](../docs/adr/0026-sound-sets-ogg-vorbis.md)). `tickwave_ogg` turns them into mono
+samples, once, at load time:
 
 ```cpp
 #include "tickwave/OggDecoder.hpp"
 
-// Al cargar (nunca en el hilo de audio): bytes del archivo → muestras mono
+// At load time (never on the audio thread): file bytes → mono samples
 tickwave::DecodedSound s = tickwave::decodeOgg(bytes.data(), bytes.size());
-// s.sampleRate: la frecuencia del archivo, sin convertir
-// s.samples: un float por frame, tan largo como dice el archivo
+// s.sampleRate: the file's sample rate, not converted
+// s.samples: one float per frame, as long as the file says
 ```
 
-- Lanza `std::invalid_argument` si no es un OGG Vorbis, si tiene más de dos canales o si es
-  estéreo. Con `decodeOgg(datos, tamaño, tickwave::Channels::MixDown)` un estéreo sale como la
-  media de sus dos canales, para *My sounds*.
-- Un archivo cortado dentro del audio no se detecta: se decodifica hasta donde llega.
-- Suena igual que el original salvo la pérdida de la compresión: en el test, el clic decodificado
-  tiene la misma longitud y empieza en el mismo frame, con una correlación de 0,999.
-- `load()` hace en un paso lo que la app necesita: `load("knock.ogg")` lee el archivo, lo
-  decodifica, lo pasa a mono si es estéreo y lo devuelve listo para `.sample`. En Android, donde
-  los sonidos van dentro del APK y no tienen ruta, se usa con los bytes: `load(bytes, size)`
+- It throws `std::invalid_argument` if it is not an OGG Vorbis, if it has more than two channels or if it is
+  stereo. With `decodeOgg(data, size, tickwave::Channels::MixDown)` a stereo file comes out as the
+  average of its two channels, for *My sounds*.
+- A file cut inside the audio is not detected: it is decoded as far as it goes.
+- It sounds like the original except for the loss of compression: in the test, the decoded click
+  has the same length and starts at the same frame, with a correlation of 0.999.
+- `load()` does in one step what the app needs: `load("knock.ogg")` reads the file, decodes it,
+  turns it to mono if it is stereo and returns it ready for `.sample`. On Android, where
+  the sounds are inside the APK and have no path, it is used with the bytes: `load(bytes, size)`
   ([ADR-0031](../docs/adr/0031-sound-loaded-and-prepared-ahead.md)).
-- stb_vorbis: versión, commit y cómo actualizarlo en
+- stb_vorbis: version, commit and how to update it in
   [third_party/stb_vorbis/README.md](third_party/stb_vorbis/README.md).
-- Los sonidos grabados que trae la app para el sonido propio están en `sounds/`, en dos grupos,
-  con el nombre del que sale su id: ver [sounds/README.md](sounds/README.md). tickwave no los usa.
+- The recorded sounds that the app brings for the user's own sound are in `sounds/`, in two groups,
+  named after what their id comes from: see [sounds/README.md](sounds/README.md). tickwave does not use them.
 
 ```cmake
-target_link_libraries(mi_app PRIVATE tickwave tickwave_ogg)
+target_link_libraries(my_app PRIVATE tickwave tickwave_ogg)
 ```
 
-## Compilar y probar
+## Building and testing
 
 ```sh
 cmake -S . -B build
@@ -292,23 +292,23 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Los tests que llaman desde dos hilos (sonido, escucha previa, marcas) se pasan además con
-ThreadSanitizer, y todos con AddressSanitizer y UBSan, en otra carpeta:
+The tests that call from two threads (sound, preview, marks) are also run with
+ThreadSanitizer, and all of them with AddressSanitizer and UBSan, in another folder:
 
 ```sh
 cmake -S . -B build-tsan -DTICKWAVE_SANITIZE=thread && cmake --build build-tsan && ctest --test-dir build-tsan
 cmake -S . -B build-asan -DTICKWAVE_SANITIZE=address,undefined && cmake --build build-asan && ctest --test-dir build-asan
 ```
 
-## Nota sobre la arquitectura
+## Note on the architecture
 
-El proyecto principal decide que el motor de audio es esta biblioteca C++20
-([ADR-0016](../docs/adr/0016-cpp-audio-engine.md)). Sustituye a
-[ADR-0001](../docs/adr/0001-pure-kotlin-audio-engine.md), que fijaba un motor en Kotlin.
-El contrato del motor está en [ENGINE.md](../docs/ENGINE.md).
+The main project decides that the audio engine is this C++20 library
+([ADR-0016](../docs/adr/0016-cpp-audio-engine.md)). It replaces
+[ADR-0001](../docs/adr/0001-pure-kotlin-audio-engine.md), which fixed an engine in Kotlin.
+The engine's contract is in [ENGINE.md](../docs/ENGINE.md).
 
-tickwave solo hace sonido ([ADR-0021](../docs/adr/0021-sound-only-engine.md)): decide en qué frame
-suena cada clic y lo escribe ahí. Lo que se ve mientras suena (luces, contadores, tiempos, lo que
-falta de la cuenta atrás) lo calcula la app a partir de los frames que han sonado y de las marcas
-(ver *Marcas*). Dónde va la música en cada frame lo dice `tickwave_sync`, junto al motor (ver *Dónde
-va la música*).
+tickwave only makes sound ([ADR-0021](../docs/adr/0021-sound-only-engine.md)): it decides at which frame
+each click sounds and writes it there. What is seen while playing (lights, counters, times, what
+is left of the count-in) is worked out by the app from the frames that have sounded and from the marks
+(see *Marks*). Where the music is at each frame is said by `tickwave_sync`, beside the engine (see *Where
+the music is*).

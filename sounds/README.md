@@ -1,33 +1,33 @@
-# Sonidos incorporados
+# Built-in sounds
 
-Los sonidos que trae la app: 5 del grupo Metronome y 45 del grupo Drum kit. Los dos grupos se
-eligen en el sonido propio (Custom sound,
-[ADR-0027](../../docs/adr/0027-custom-sound-recorded-sounds-and-my-sounds.md)), y cada sonido de
-Metronome es además uno de los sets incorporados
+The sounds the app brings: 5 of the Metronome group and 45 of the Drum kit group. The two groups are
+chosen in the custom sound (Custom sound,
+[ADR-0027](../../docs/adr/0027-custom-sound-recorded-sounds-and-my-sounds.md)), and each Metronome
+sound is also one of the built-in sets
 ([ADR-0047](../../docs/adr/0047-built-in-sets-are-the-metronome-sounds-at-three-pitches.md)).
-La biblioteca tickwave no los usa ni los lee: la app los lee con `load()` y se los pasa a
+The tickwave library neither uses nor reads them: the app reads them with `load()` and passes them to
 `setSound()` ([ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md),
 [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md)).
 
-Viven aquí, una sola copia para las tres apps y para `tickwave-cli`, que los lleva dentro
-([ADR-0046](../../docs/adr/0046-apps-folder-one-per-platform-shared-c-bridge-esbuild.md) punto 5).
-Cada una toma al compilar los `.ogg` de `metronome/` y `drums/`, y nada más de esta carpeta:
+They live here, a single copy for the three apps and for `tickwave-cli`, which carries them inside
+([ADR-0046](../../docs/adr/0046-apps-folder-one-per-platform-shared-c-bridge-esbuild.md) point 5).
+Each one takes the `.ogg` files of `metronome/` and `drums/` at build time, and nothing else from this folder:
 
-| App | Cómo le llegan |
+| App | How they reach it |
 |---|---|
-| Android | Gradle añade esta carpeta a los assets de la app |
-| iOS | El proyecto de Xcode la añade como carpeta de recursos |
-| Web | El script de compilación copia `metronome/` y `drums/` a `dist/sounds/` |
+| Android | Gradle adds this folder to the app's assets |
+| iOS | The Xcode project adds it as a resource folder |
+| Web | The build script copies `metronome/` and `drums/` to `dist/sounds/` |
 
-| Carpeta | Grupo en la pantalla | Empieza el id |
+| Folder | Group on screen | The id starts with |
 |---|---|---|
 | `metronome/` | Metronome | `metronome.` |
 | `drums/` | Drum kit | `drums.` |
 
-Cada archivo se llama `NNN_Nombre.ogg`, con `_` en lugar de los espacios: `NNN` es su orden en la
-lista de la vista 5.2.2, y `Nombre` es lo que muestra la pantalla, con espacios donde el archivo
-lleva `_`. El id que guarda la app es el grupo y el nombre, en minúsculas, con los guiones también
-como `_` ([DATA-FORMAT §3.2](../../docs/DATA-FORMAT.md#32-my-sounds)):
+Each file is called `NNN_Name.ogg`, with `_` instead of spaces: `NNN` is its order in the
+list of view 5.2.2, and `Name` is what the screen shows, with spaces where the file
+has `_`. The id the app stores is the group and the name, in lower case, with hyphens also
+as `_` ([DATA-FORMAT §3.2](../../docs/DATA-FORMAT.md#32-my-sounds)):
 
 ```
 metronome/000_Knock.ogg          →  Knock           →  metronome.knock
@@ -35,18 +35,18 @@ drums/013_Hi-Hat_Closed.ogg      →  Hi-Hat Closed   →  drums.hi_hat_closed
 drums/029_808_Kick_2.ogg         →  808 Kick 2      →  drums.808_kick_2
 ```
 
-- Un id no cambia una vez publicado, aunque cambie el nombre que se muestra: si se renombra un
-  archivo después, la app tiene que seguir guardando su id de antes.
-- Los cinco de Metronome (Knock, Woodblock, Marimba, Beep y Ping) no son grabaciones: los
-  sintetiza [`generate.py`](generate.py), en esta carpeta, solo con Python y ffmpeg. Volver a
-  ejecutarlo los escribe otra vez en `metronome/`. Salen de este repositorio, así que no tienen
-  licencia de nadie más.
-- Todos son Ogg Vorbis mono y están afinados en C4 (261,63 Hz), así que a esa frecuencia suenan
-  tal como son ([ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)).
-- Knock es el predeterminado: el set incorporado `knock` y el sonido propio, que lo usa en los
-  tres papeles, acento, pulso y subdivisión (DATA-FORMAT §3).
-- Los de Drum kit se renderizaron de TimGM6mb.sf2 (GPL-2); el origen, la licencia y el proceso
-  van en `drums/CREDITS.txt` y `drums/LICENSE-GPL-2.txt` (`DI-5`,
-  [ADR-0013](../../docs/adr/0013-open-source-and-licensing.md)). Los sonidos sin tono (aplausos,
-  hi-hats cerrados, ride 808, Brush Snr 2) se movieron por la razón de su pico más bajo, no
-  quedan afinados en C4.
+- An id does not change once published, even if the name shown changes: if a file is renamed
+  later, the app has to keep storing its earlier id.
+- The five of Metronome (Knock, Woodblock, Marimba, Beep and Ping) are not recordings: they are
+  synthesized by [`generate.py`](generate.py), in this folder, with only Python and ffmpeg. Running it
+  again writes them to `metronome/` again. They come from this repository, so they have no
+  one else's license.
+- All are mono Ogg Vorbis and tuned to C4 (261.63 Hz), so at that frequency they sound
+  just as they are ([ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)).
+- Knock is the default: the built-in `knock` set and the custom sound, which uses it in all
+  three roles, accent, beat and subdivision (DATA-FORMAT §3).
+- The Drum kit ones were rendered from TimGM6mb.sf2 (GPL-2); the origin, the license and the process
+  are in `drums/CREDITS.txt` and `drums/LICENSE-GPL-2.txt` (`DI-5`,
+  [ADR-0013](../../docs/adr/0013-open-source-and-licensing.md)). The sounds without a pitch (claps,
+  closed hi-hats, ride 808, Brush Snr 2) were moved by the reason of their lowest peak, so they are
+  not tuned to C4.

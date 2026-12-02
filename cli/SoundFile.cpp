@@ -145,7 +145,7 @@ tickwave::SoundSet readSound(const std::string& arg, int sampleRate) {
         } else if (key == "subdivision") {
             set.subdivision = readKind(value, key, sounds);
         } else {
-            throw error(key, "no existe. Los tipos de clic son accent, beat y subdivision");
+            throw error(key, "does not exist. The kinds of click are accent, beat and subdivision");
         }
     }
     return set;

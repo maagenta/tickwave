@@ -1,124 +1,125 @@
 # tickwave-cli
 
-Un metrónomo de terminal hecho con tickwave. tickwave genera el sonido y
-[miniaudio](../third_party/miniaudio/README.md) lo saca por el altavoz. Funciona en macOS y Linux;
-las teclas todavía no funcionan en Windows. Lo que puede llegar a hacer está en
-[PROPIEDADES-CLI.md](PROPIEDADES-CLI.md).
+A terminal metronome made with tickwave. tickwave makes the sound and
+[miniaudio](../third_party/miniaudio/README.md) sends it to the speaker. It works on macOS and Linux;
+the keys do not work on Windows yet. What it may come to do is in
+[PROPERTIES-CLI.md](PROPERTIES-CLI.md).
 
 ```sh
-tickwave-cli --bpm 96 --pattern "[a, [b,c], b, b]" --sound clave.json
+tickwave-cli --bpm 96 --pattern "[a, [b,c], b, b]" --sound claves.json
 ```
 
-Mientras suena: espacio pausa y reanuda, `q` o Ctrl+C para. `--help` muestra las opciones.
+While playing: space pauses and resumes, `q` or Ctrl+C stops. `--help` shows the options.
 
-## El sonido
+## The sound
 
-Sin `--sound`, suena Knock, como el set incorporado `knock` de Metronomy: el acento en G4, el pulso
-como se grabó (C4) y la subdivisión en G3 (ADR-0047).
+Without `--sound`, Knock sounds, like Metronomy's built-in `knock` set: the accent on G4, the beat
+as recorded (C4) and the subdivision on G3 (ADR-0047).
 
-`--sound` recibe un JSON con el sonido de cada tipo de clic, en un archivo o escrito en el comando:
+`--sound` takes a JSON with the sound of each kind of click, in a file or written in the command:
 
 ```json
 {
-  // los comentarios se admiten
-  "accent":      { "sound": "clave.ogg", "hz": 500, "ms": 200 },
+  // comments are allowed
+  "accent":      { "sound": "claves.ogg", "hz": 500, "ms": 200 },
   "beat":        { "sound": "metronome.woodblock" },
   "subdivision": { "sound": "drums.hi_hat_closed", "hz": 196, "ms": 150 }
 }
 ```
 
 ```sh
-tickwave-cli --sound clave.json
+tickwave-cli --sound claves.json
 tickwave-cli --sound '{"accent": {"sound": "drums.808_clap", "hz": 392}}'
 ```
 
-Si empieza por `{`, es JSON; si no, es la ruta de un archivo. En el comando va entre comillas
-simples, para que la terminal no toque las comillas dobles ni las llaves.
+If it starts with `{`, it is JSON; if not, it is the path of a file. In the command it goes in
+single quotes, so that the terminal does not touch the double quotes or the braces.
 
-| Campo | Qué es | Por defecto | Rango |
+| Field | What it is | Default | Range |
 |---|---|---|---|
-| `sound` | Un sonido incorporado, por su id (`tickwave-cli --list-sounds`), o la ruta de un Ogg Vorbis | `metronome.knock` | Un id que empieza por `metronome.` o `drums.`, o un `.ogg` |
-| `hz` | El tono. A 261,626 Hz (C4) suena como se grabó; a otro, sube o baja sin cambiar la duración | 261,626 (C4) | 32,7032 (C1) – 2 093 (C7) |
-| `ms` | Dónde se corta, con un fundido de 2 ms. `0` lo deja entero | `0` | `0`, o 5 – 2 000 |
+| `sound` | A built-in sound, by its id (`tickwave-cli --list-sounds`), or the path of an Ogg Vorbis | `metronome.knock` | An id that starts with `metronome.` or `drums.`, or an `.ogg` |
+| `hz` | The pitch. At 261.626 Hz (C4) it sounds as recorded; at another, it goes up or down without changing the length | 261.626 (C4) | 32.7032 (C1) – 2,093 (C7) |
+| `ms` | Where it is cut, with a 2 ms fade. `0` leaves it whole | `0` | `0`, or 5 – 2,000 |
 
-- Los tipos de clic son `accent`, `beat` y `subdivision`. **Un tipo que no está** suena como sin
-  `--sound`: Knock, en su tono de siempre. **Un campo que no está**, dentro de un tipo que sí está,
-  toma el valor por defecto de la tabla.
-- **Las rutas son relativas al archivo JSON**, no a la carpeta desde donde se ejecuta. Así
-  `clave.json` y `clave.ogg` se pueden mover juntos. Con el JSON en el comando, son relativas a la
-  carpeta actual.
-- Los ids son los de Metronomy ([sounds/README.md](../sounds/README.md)): el grupo y el nombre, en
-  minúsculas, con `_`. `drums/013_Hi-Hat_Closed.ogg` es `drums.hi_hat_closed`.
-- Todo se comprueba antes de abrir la salida. Un error dice dónde está y no arranca:
+- The kinds of click are `accent`, `beat` and `subdivision`. **A kind that is missing** sounds as
+  without `--sound`: Knock, at its usual pitch. **A field that is missing**, inside a kind that is
+  there, takes the default value of the table.
+- **Paths are relative to the JSON file**, not to the folder the command is run from. That way
+  `claves.json` and `claves.ogg` can be moved together. With the JSON in the command, they are relative to the
+  current folder.
+- The ids are Metronomy's ([sounds/README.md](../sounds/README.md)): the group and the name, in
+  lower case, with `_`. `drums/013_Hi-Hat_Closed.ogg` is `drums.hi_hat_closed`.
+- Everything is checked before the output is opened. An error says where it is and does not start:
 
   ```
-  --sound: accent.hz: 3000 está fuera de rango: de 32.7032 (C1) a 2093 (C7)
-  --sound: accent.duration: no existe. Cada tipo de clic admite sound, hz y ms
+  --sound: accent.hz: 3000 is out of range: from 32.7032 (C1) to 2093 (C7)
+  --sound: accent.duration: does not exist. Each kind of click accepts sound, hz and ms
   ```
 
-En Metronomy el sonido no forma parte de un preset (DATA-FORMAT §1), y aquí tampoco: el archivo
-de `--sound` es solo el sonido.
+In Metronomy the sound is not part of a preset (DATA-FORMAT §1), and it is not here either: the
+`--sound` file is only the sound.
 
-## Compilar
+## Building
 
-El CLI está detrás de una opción apagada por defecto. Sin ella, se compila solo la librería, como
-lo usan las apps:
+The CLI is behind an option that is off by default. Without it, only the library is built, as the
+apps use it:
 
 ```sh
-# Solo la librería y sus tests
+# Only the library and its tests
 cmake -S . -B build
 cmake --build build
 
-# La librería y el CLI, optimizado, en otra carpeta
+# The library and the CLI, optimized, in another folder
 cmake -S . -B build-cli -DTICKWAVE_BUILD_CLI=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-cli --target tickwave-cli
 ./build-cli/tickwave-cli
 ```
 
-## Un solo archivo
+## A single file
 
-El binario no necesita ningún archivo para sonar.
+The binary needs no file to sound.
 
-- **Los 50 sonidos incorporados van dentro**: los 5 de `sounds/metronome/` y los 45 de
-  `sounds/drums/`, como `.ogg` (390 KB en total). Al arrancar, solo se decodifican los que usa
-  `--sound`.
-- **Knock va dentro, además, ya preparado** a 44 100 y 48 000 Hz, con sus tres tonos y todas sus
-  duraciones (unos 190 KB por frecuencia). Al arrancar, el CLI abre la salida a su frecuencia
-  propia y le da a tickwave el sonido con esos bytes, `setSound(set, bytes)`. tickwave comprueba
-  que salieron de ese mismo sonido: si es así, no prepara nada; si no (otra frecuencia, u otro
-  sonido con `--sound`), lo prepara en ese momento, que tarda entre 17 y 60 ms. Siempre dice qué
-  ha pasado:
+- **The 50 built-in sounds are inside**: the 5 of `sounds/metronome/` and the 45 of
+  `sounds/drums/`, as `.ogg` (390 KB in all). At launch, only the ones `--sound` uses are
+  decoded.
+- **Knock is inside as well, already prepared** at 44,100 and 48,000 Hz, with its three pitches and all its
+  lengths (about 190 KB per sample rate). At launch, the CLI opens the output at its own sample rate
+  and gives tickwave the sound with those bytes, `setSound(set, bytes)`. tickwave checks
+  that they came from that same sound: if so, it prepares nothing; if not (another sample rate, or another
+  sound with `--sound`), it prepares it at that moment, which takes between 17 and 60 ms. It always says what
+  happened:
 
   ```
-  Sonido: Knock, preparado al compilar (44100 Hz)
-  Sonido: clave.json, preparado ahora (44100 Hz)
+  Sound: Knock, prepared at build time (44100 Hz)
+  Sound: claves.json, prepared now (44100 Hz)
   ```
 
-  Se prepara **al compilar**, nunca a mano: `tickwave-cli-prepare` (`prepare.cpp`) llama a
-  `setSound()` y `savePrepared()` para cada frecuencia, y `embed.cmake` escribe los bytes y los
-  sonidos en `embedded.cpp`, en la carpeta de compilación. CMake lo repite cuando cambia tickwave o
-  un sonido, así que los bytes nunca se quedan atrás de `kPrepareVersion`. Los dos lados construyen
-  el set con la misma función, `knockSet()` (`KnockSet.hpp`). Las frecuencias se cambian con
-  `-DTICKWAVE_CLI_PREPARED_RATES="44100;48000;96000"`, o se quitan con `""`.
+  It is prepared **at build time**, never by hand: `tickwave-cli-prepare` (`prepare.cpp`) calls
+  `setSound()` and `savePrepared()` for each sample rate, and `embed.cmake` writes the bytes and the
+  sounds into `embedded.cpp`, in the build folder. CMake repeats it when tickwave or
+  a sound changes, so the bytes never fall behind `kPrepareVersion`. Both sides build
+  the set with the same function, `knockSet()` (`KnockSet.hpp`). The sample rates are changed with
+  `-DTICKWAVE_CLI_PREPARED_RATES="44100;48000;96000"`, or removed with `""`.
 
-- **Nuestras librerías van dentro**: tickwave, tickwave_ogg, tickwave_sync, stb_vorbis, Signalsmith,
-  miniaudio y nlohmann/json se enlazan estáticas. Fuera quedan solo las del sistema, que tiene
-  cualquier ordenador. En macOS, `otool -L` muestra CoreFoundation, CoreAudio, AudioToolbox, libc++
-  y libSystem: Apple no permite enlazar estáticas libc++ ni libSystem. En Linux, libstdc++ y libgcc
-  también van dentro (`-static-libstdc++ -static-libgcc`); glibc no, porque miniaudio abre ALSA o
-  PulseAudio con `dlopen`, y eso no funciona en un binario estático del todo.
+- **Our libraries are inside**: tickwave, tickwave_ogg, tickwave_sync, stb_vorbis, Signalsmith,
+  miniaudio and nlohmann/json are linked statically. Only the system ones stay outside, which every
+  computer has. On macOS, `otool -L` shows CoreFoundation, CoreAudio, AudioToolbox, libc++
+  and libSystem: Apple does not allow linking libc++ or libSystem statically. On Linux, libstdc++ and libgcc
+  are inside too (`-static-libstdc++ -static-libgcc`); glibc is not, because miniaudio opens ALSA or
+  PulseAudio with `dlopen`, and that does not work in a fully static binary.
 
-En macOS, en Release, el binario ocupa unos 1,5 MB: unos 390 KB son los sonidos y otros 390 KB,
-Knock preparado.
+On macOS, in Release, the binary takes about 1.5 MB: about 390 KB are the sounds and another 390 KB,
+the prepared Knock.
 
-## Archivos
+## Files
 
-| Archivo | Qué es |
+| File | What it is |
 |---|---|
-| `main.cpp` | El CLI: opciones, salida con miniaudio y teclas |
-| `SoundFile.hpp`, `SoundFile.cpp` | Lee `--sound` y lo convierte en un `SoundSet`, comprobando cada valor |
-| `KnockSet.hpp` | El sonido por defecto: Knock en G4, C4 y G3 (ADR-0047) |
-| `Embedded.hpp` | Lo que va dentro del binario |
-| `prepare.cpp` | Herramienta de compilación: prepara Knock a una frecuencia |
-| `embed.cmake` | Convierte los sonidos y los bytes preparados en `embedded.cpp` |
-| `PROPIEDADES-CLI.md` | Qué propiedades de tickwave puede usar el CLI, y por qué |
+| `main.cpp` | The CLI: options, output with miniaudio and keys |
+| `SoundFile.hpp`, `SoundFile.cpp` | Reads `--sound` and turns it into a `SoundSet`, checking each value |
+| `KnockSet.hpp` | The default sound: Knock on G4, C4 and G3 (ADR-0047) |
+| `Embedded.hpp` | What goes inside the binary |
+| `prepare.cpp` | Build tool: prepares Knock at one sample rate |
+| `embed.cmake` | Turns the sounds and the prepared bytes into `embedded.cpp` |
+| `PROPERTIES-CLI.md` | Which tickwave properties the CLI can use, and why |
+| `TICKWAVE-FILE.md` | The `.tickwave` file: one preset, which the CLI loads with `loadPreset` (later) |

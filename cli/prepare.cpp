@@ -15,7 +15,7 @@
 
 int main(int argc, char** argv) {
     if (argc != 4) {
-        std::fprintf(stderr, "uso: %s <Knock.ogg> <sampleRate> <salida.bin>\n", argv[0]);
+        std::fprintf(stderr, "usage: %s <Knock.ogg> <sampleRate> <output.bin>\n", argv[0]);
         return 2;
     }
     try {
@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
         std::ofstream out(argv[3], std::ios::binary);
         out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
         if (!out) {
-            std::fprintf(stderr, "no se pudo escribir %s\n", argv[3]);
+            std::fprintf(stderr, "could not write %s\n", argv[3]);
             return 1;
         }
     } catch (const std::exception& e) {

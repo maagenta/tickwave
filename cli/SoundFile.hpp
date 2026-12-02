@@ -2,10 +2,10 @@
 #define TICKWAVE_CLI_SOUND_FILE_HPP
 
 // --sound: the sound of each kind of click, as JSON, in a file or written in the command
-// (README.md, *El sonido*):
+// (README.md, *The sound*):
 //
 //     {
-//       "accent":      { "sound": "clave.ogg", "hz": 500, "ms": 200 },
+//       "accent":      { "sound": "claves.ogg", "hz": 500, "ms": 200 },
 //       "beat":        { "sound": "metronome.woodblock" },
 //       "subdivision": { "sound": "drums.hi_hat_closed", "hz": 196 }
 //     }

@@ -2,7 +2,7 @@
 // the speaker. Every built-in sound is inside the binary, and the default one, Knock, already
 // prepared at the usual output rates (Embedded.hpp), so it needs no file to run.
 //
-//     tickwave-cli [--bpm 120] [--pattern "[a, b, b, b]"] [--sound clave.json]
+//     tickwave-cli [--bpm 120] [--pattern "[a, b, b, b]"] [--sound claves.json]
 //
 // Keys while it plays: space pauses and resumes, q or Ctrl+C stops.
 // macOS and Linux for now: the keys use termios.
@@ -109,17 +109,17 @@ char readKey(int timeoutMs) {
 void useSound(tickwave::Metronome& met, const tickwave::SoundSet& set, const std::string& name) {
     for (const auto& prepared : cli::embedded::knockPrepared) {
         if (prepared.sampleRate == set.sampleRate && met.setSound(set, prepared.bytes)) {
-            std::printf("Sonido: %s, preparado al compilar (%d Hz)\n", name.c_str(), set.sampleRate);
+            std::printf("Sound: %s, prepared at build time (%d Hz)\n", name.c_str(), set.sampleRate);
             return;
         }
         // A false setSound(set, bytes) has already prepared the sound.
         if (prepared.sampleRate == set.sampleRate) {
-            std::printf("Sonido: %s, preparado ahora (%d Hz)\n", name.c_str(), set.sampleRate);
+            std::printf("Sound: %s, prepared now (%d Hz)\n", name.c_str(), set.sampleRate);
             return;
         }
     }
     met.setSound(set);
-    std::printf("Sonido: %s, preparado ahora (%d Hz)\n", name.c_str(), set.sampleRate);
+    std::printf("Sound: %s, prepared now (%d Hz)\n", name.c_str(), set.sampleRate);
 }
 
 }  // namespace
@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf("%.6g BPM · %s\n", static_cast<double>(tempo) / 1'000'000.0, patternText.c_str());
-    std::printf(terminal.active() ? "Espacio: pausa · q: salir\n" : "Ctrl+C: salir\n");
+    std::printf(terminal.active() ? "Space: pause · q: quit\n" : "Ctrl+C: quit\n");
     std::fflush(stdout);
 
     while (!gQuit && met.isRunning()) {
@@ -234,7 +234,7 @@ int main(int argc, char** argv) {
                 std::printf("Sonando\n");
             } else {
                 met.pause();
-                std::printf("En pausa\n");
+                std::printf("Paused\n");
             }
             std::fflush(stdout);
         }

@@ -38,7 +38,7 @@ drums/029_808_Kick_2.ogg         →  808 Kick 2      →  drums.808_kick_2
 - Un id no cambia una vez publicado, aunque cambie el nombre que se muestra: si se renombra un
   archivo después, la app tiene que seguir guardando su id de antes.
 - Los cinco de Metronome (Knock, Woodblock, Marimba, Beep y Ping) no son grabaciones: los
-  sintetiza [`generar.py`](generar.py), en esta carpeta, solo con Python y ffmpeg. Volver a
+  sintetiza [`generate.py`](generate.py), en esta carpeta, solo con Python y ffmpeg. Volver a
   ejecutarlo los escribe otra vez en `metronome/`. Salen de este repositorio, así que no tienen
   licencia de nadie más.
 - Todos son Ogg Vorbis mono y están afinados en C4 (261,63 Hz), así que a esa frecuencia suenan

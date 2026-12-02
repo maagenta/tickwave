@@ -1,7 +1,7 @@
 # The `.tickwave` file
 
 The file `tickwave-cli` reads to play **one preset**: what tickwave plays, and the speed trainer that
-the CLI runs ([PROPIEDADES-CLI.md](PROPIEDADES-CLI.md), `loadPreset`). It is a format of the tool,
+the CLI runs ([PROPERTIES-CLI.md](PROPERTIES-CLI.md), `loadPreset`). It is a format of the tool,
 not of the library: tickwave has no text form of a preset
 ([ADR-0020](../../docs/adr/0020-live-mode-switches-presets-in-one-run.md)), and the reader is the
 CLI's, which already links nlohmann/json for `--sound`.

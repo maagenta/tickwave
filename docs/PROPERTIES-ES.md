@@ -548,7 +548,8 @@ Reglas del motor:
 
 La app guarda y usa estos valores; el motor no los recibe. Sus preferencias son de PREFERENCES y
 DATA-FORMAT §3. En el archivo `.metronomy` van en `speedTrainer`, con estos nombres
-([METRONOMY-FILE §3](../../docs/METRONOMY-FILE.md#3-fields)).
+([METRONOMY-FILE §3](../../docs/METRONOMY-FILE.md#3-fields)), y en el `.tickwave` del CLI
+([TICKWAVE-FILE §3](../cli/TICKWAVE-FILE.md#3-fields)).
 
 | Valor (app) | Qué es | Defecto | Rango | Requisitos |
 |---|---|---|---|---|
@@ -593,7 +594,8 @@ tempo   100 ──── 105 ──── 110 ──── 115 ─ 130 ───
 ### 9.3 Mute bars/beats
 
 Son los campos de `Preset.mute` (`MuteSpec`), y del objeto `mute` del archivo `.metronomy` con los
-mismos nombres ([METRONOMY-FILE §3](../../docs/METRONOMY-FILE.md#3-fields)); `seed` no se guarda.
+mismos nombres ([METRONOMY-FILE §3](../../docs/METRONOMY-FILE.md#3-fields)), y del `.tickwave` del CLI
+([TICKWAVE-FILE §3](../cli/TICKWAVE-FILE.md#3-fields)); `seed` no se guarda.
 
 | Propiedad | Descripción | Tipo | Defecto | Rango | Requisitos | Aplica en | En tickwave | Implementado |
 |---|---|---|---|---|---|---|---|---|

@@ -1,14 +1,14 @@
-"""Genera los cinco sonidos del grupo Metronome, sintetizados desde cero (sin grabaciones):
-Knock (000), Woodblock (001), Marimba (002), Beep (003) y Ping (004).
+"""Makes the five sounds of the Metronome group, synthesized from scratch (no recordings):
+Knock (000), Woodblock (001), Marimba (002), Beep (003) and Ping (004).
 
-Cada sonido se construye con unas pocas ondas que se apagan (los "modos" de un objeto golpeado)
-y un golpe de ruido filtrado para el ataque. Todos están afinados en C4 (261,63 Hz), como los
-sonidos de la app: su pico más grave a menos de 3 dB del más fuerte cae en C4. Empiezan en la
-muestra 0, sin silencio delante, y acaban en cero.
+Each sound is built from a few decaying waves (the "modes" of a struck object) and a burst of
+filtered noise for the attack. All are tuned to C4 (261.63 Hz), like the sounds of the app: their
+lowest peak within 3 dB of the strongest falls on C4. They start at sample 0, with no silence in
+front, and end at zero.
 
-Uso:  python3 generar.py             (solo Python, sin librerías; necesita ffmpeg con libvorbis)
+Usage:  python3 generate.py          (plain Python, no libraries; needs ffmpeg with libvorbis)
 
-Escribe en metronome/ y sustituye sus cinco archivos.
+Writes to metronome/ and replaces its five files.
 """
 
 import math
@@ -26,17 +26,17 @@ PEAK_DB = -6.0
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "metronome")
 
 
-# ---------------------------------------------------------------- piezas
+# ---------------------------------------------------------------- building blocks
 
 def n_samples(seconds):
     return int(round(seconds * SR))
 
 
 def modes(partials, seconds, glide=0.0, glide_tau=0.01):
-    """Suma de senos que se apagan: (relación con C4, amplitud, tiempo de caída en s).
+    """Sum of decaying sines: (ratio to C4, amplitude, decay time in s).
 
-    glide sube la frecuencia al principio y la deja caer a su valor en glide_tau segundos, como
-    un golpe seco que se tensa y se suelta.
+    glide raises the frequency at the start and lets it fall to its value in glide_tau seconds,
+    like a dry knock that tightens and releases.
     """
     n = n_samples(seconds)
     out = [0.0] * n
@@ -51,14 +51,14 @@ def modes(partials, seconds, glide=0.0, glide_tau=0.01):
 
 
 def tones(partials, seconds):
-    """Senos que no se apagan: (relación con C4, amplitud)."""
+    """Sines that do not decay: (ratio to C4, amplitude)."""
     n = n_samples(seconds)
     return [sum(a * math.sin(2.0 * math.pi * C4 * r * i / SR) for r, a in partials)
             for i in range(n)]
 
 
 def bandpass(x, freq, q):
-    """Filtro paso banda (RBJ, ganancia 0 dB en el centro)."""
+    """Band-pass filter (RBJ, 0 dB gain at the centre)."""
     w = 2.0 * math.pi * freq / SR
     alpha = math.sin(w) / (2.0 * q)
     b0, b1, b2 = alpha, 0.0, -alpha
@@ -74,7 +74,7 @@ def bandpass(x, freq, q):
 
 
 def strike(seconds, freq, q, tau, amp, seed):
-    """Golpe de ruido filtrado que se apaga en tau segundos."""
+    """Burst of filtered noise that decays in tau seconds."""
     rnd = random.Random(seed)
     n = n_samples(seconds)
     noise = [rnd.uniform(-1.0, 1.0) * math.exp(-(i / SR) / tau) for i in range(n)]
@@ -87,7 +87,7 @@ def mix(*layers):
 
 
 def envelope(x, attack, fade):
-    """Subida en coseno de attack segundos al principio y bajada de fade segundos al final."""
+    """Cosine rise of attack seconds at the start and fall of fade seconds at the end."""
     n = len(x)
     a, f = n_samples(attack), n_samples(fade)
     y = list(x)
@@ -104,10 +104,10 @@ def normalize(x, peak_db):
     return [v * g for v in x]
 
 
-# ---------------------------------------------------------------- los cinco sonidos
+# ---------------------------------------------------------------- the five sounds
 
 def woodblock():
-    """Bloque de madera hueco: un "toc" con cuerpo y un ataque claro."""
+    """Hollow woodblock: a "tock" with body and a clear attack."""
     d = 0.30
     body = modes([(1.00, 1.00, 0.075),
                   (2.48, 0.30, 0.040),
@@ -118,7 +118,7 @@ def woodblock():
 
 
 def marimba():
-    """Láminas de marimba: tono redondo, baqueta blanda, cola larga."""
+    """Marimba bars: round tone, soft mallet, long tail."""
     d = 0.80
     body = modes([(1.00, 1.00, 0.35),
                   (3.93, 0.22, 0.10),
@@ -128,14 +128,14 @@ def marimba():
 
 
 def beep():
-    """Pitido electrónico, como el de los metrónomos digitales."""
+    """Electronic beep, like that of digital metronomes."""
     d = 0.065
     tone = tones([(1.0, 1.00), (3.0, 0.18), (5.0, 0.06)], d)
     return envelope(tone, attack=0.002, fade=0.020)
 
 
 def ping():
-    """Barra de metal golpeada: brillante, con armónicos que no son enteros."""
+    """Struck metal bar: bright, with non-integer overtones."""
     d = 0.90
     body = modes([(1.000, 1.00, 0.50),
                   (2.756, 0.45, 0.30),
@@ -146,7 +146,7 @@ def ping():
 
 
 def knock():
-    """Nudillo sobre madera: apagado, corto y suave, para las subdivisiones."""
+    """Knuckle on wood: muted, short and soft, for the subdivisions."""
     d = 0.18
     body = modes([(1.00, 1.00, 0.035),
                   (1.58, 0.45, 0.025),
@@ -164,7 +164,7 @@ SOUNDS = [
 ]
 
 
-# ---------------------------------------------------------------- escribir
+# ---------------------------------------------------------------- writing
 
 def write_wav24(path, x):
     with wave.open(path, "wb") as w:
@@ -187,7 +187,7 @@ def main():
             write_wav24(wav, x)
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", wav,
                             "-c:a", "libvorbis", "-q:a", "5", out], check=True)
-        print(f"{name}.ogg  {len(x)} muestras  {1000 * len(x) / SR:.0f} ms", file=sys.stderr)
+        print(f"{name}.ogg  {len(x)} samples  {1000 * len(x) / SR:.0f} ms", file=sys.stderr)
 
 
 if __name__ == "__main__":

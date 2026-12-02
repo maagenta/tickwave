@@ -51,14 +51,14 @@ public:
                 if (builtIn.id == sound) decoded = tickwave::load(builtIn.ogg.data(), builtIn.ogg.size());
             }
             if (!decoded) {
-                throw error(where, "no hay ningún sonido incorporado «" + sound +
-                                       "». tickwave-cli --list-sounds los muestra");
+                throw error(where, "there is no built-in sound '" + sound +
+                                       "'. tickwave-cli --list-sounds shows them");
             }
         } else {
             try {
                 decoded = tickwave::load(key.c_str());
             } catch (const std::exception& e) {
-                throw error(where, "no se pudo leer «" + key + "»: " + e.what());
+                throw error(where, "could not read '" + key + "': " + e.what());
             }
         }
         cache_.emplace(key, decoded);
@@ -72,32 +72,32 @@ private:
 
 // One kind of click: {"sound": …, "hz": …, "ms": …}, each optional.
 tickwave::ClickSound readKind(const Json& kind, const std::string& name, Sounds& sounds) {
-    if (!kind.is_object()) throw error(name, "tiene que ser un objeto: {\"sound\": …, \"hz\": …, \"ms\": …}");
+    if (!kind.is_object()) throw error(name, "must be an object: {\"sound\": …, \"hz\": …, \"ms\": …}");
 
     tickwave::ClickSound click{.sample = sounds.get("metronome.knock", name)};
     for (const auto& [key, value] : kind.items()) {
         const std::string where = name + "." + key;
         if (key == "sound") {
-            if (!value.is_string()) throw error(where, "tiene que ser un texto: un id o la ruta de un .ogg");
+            if (!value.is_string()) throw error(where, "must be a string: an id or the path of an .ogg");
             click.sample = sounds.get(value.get<std::string>(), where);
         } else if (key == "hz") {
-            if (!value.is_number()) throw error(where, "tiene que ser un número");
+            if (!value.is_number()) throw error(where, "must be a number");
             const double hz = value.get<double>();
             if (hz < tickwave::kMinPitchHz || hz > tickwave::kMaxPitchHz) {
-                throw error(where, number(hz) + " está fuera de rango: de " + number(tickwave::kMinPitchHz) +
-                                       " (C1) a " + number(tickwave::kMaxPitchHz) + " (C7)");
+                throw error(where, number(hz) + " is out of range: from " + number(tickwave::kMinPitchHz) +
+                                       " (C1) to " + number(tickwave::kMaxPitchHz) + " (C7)");
             }
             click.hz = static_cast<float>(hz);
         } else if (key == "ms") {
-            if (!value.is_number()) throw error(where, "tiene que ser un número");
+            if (!value.is_number()) throw error(where, "must be a number");
             const double ms = value.get<double>();
             if (ms != 0 && (ms < tickwave::kMinLengthMs || ms > tickwave::kMaxLengthMs)) {
-                throw error(where, number(ms) + " está fuera de rango: 0 (entero), o de " +
-                                       number(tickwave::kMinLengthMs) + " a " + number(tickwave::kMaxLengthMs));
+                throw error(where, number(ms) + " is out of range: 0 (whole), or from " +
+                                       number(tickwave::kMinLengthMs) + " to " + number(tickwave::kMaxLengthMs));
             }
             click.lengthMs = static_cast<float>(ms);
         } else {
-            throw error(where, "no existe. Cada tipo de clic admite sound, hz y ms");
+            throw error(where, "does not exist. Each kind of click accepts sound, hz and ms");
         }
     }
     return click;
@@ -117,7 +117,7 @@ tickwave::SoundSet readSound(const std::string& arg, int sampleRate) {
     std::filesystem::path base;  // empty: the current folder
     if (!inCommand) {
         std::ifstream file(arg, std::ios::binary);
-        if (!file) throw std::runtime_error("--sound: no se pudo abrir «" + arg + "»");
+        if (!file) throw std::runtime_error("--sound: could not open '" + arg + "'");
         std::ostringstream content;
         content << file.rdbuf();
         text = content.str();
@@ -129,11 +129,11 @@ tickwave::SoundSet readSound(const std::string& arg, int sampleRate) {
         json = Json::parse(text, nullptr, true, /*ignore_comments=*/true);
     } catch (const Json::parse_error& e) {
         throw std::runtime_error(
-            "--sound: el JSON no es válido, cerca del carácter " + std::to_string(e.byte) +
-            ". Los nombres y los textos van entre comillas dobles: {\"accent\": {\"hz\": 500}}" +
-            (inCommand ? ", y todo entre comillas simples en el comando" : ""));
+            "--sound: the JSON is not valid, near character " + std::to_string(e.byte) +
+            ". Names and strings go in double quotes: {\"accent\": {\"hz\": 500}}" +
+            (inCommand ? ", and all of it in single quotes in the command" : ""));
     }
-    if (!json.is_object()) throw std::runtime_error("--sound: tiene que ser un objeto: {\"accent\": {…}, …}");
+    if (!json.is_object()) throw std::runtime_error("--sound: must be an object: {\"accent\": {…}, …}");
 
     Sounds sounds(base);
     auto set = knockSet(sounds.get("metronome.knock", "metronome.knock"), sampleRate);

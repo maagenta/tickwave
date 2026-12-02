@@ -32,21 +32,21 @@
 namespace {
 
 constexpr const char* kUsage =
-    "uso: tickwave-cli [--bpm N] [--pattern \"[a, b, b, b]\"] [--sound JSON]\n"
+    "usage: tickwave-cli [--bpm N] [--pattern \"[a, b, b, b]\"] [--sound JSON]\n"
     "\n"
-    "  --bpm N          tempo, de 1 a 900 (admite decimales: 123.3). Por defecto, 120\n"
-    "  --pattern TEXTO  el ritmo de un compás. Por defecto, [a, b, b, b]\n"
-    "                   a = acento, b = pulso, c = subdivisión, s = silencio;\n"
-    "                   una sublista divide el pulso: [a, [b,c], b, [b,c,c]]\n"
-    "  --sound JSON     el sonido de cada tipo de clic: un archivo .json, o el JSON\n"
-    "                   entre comillas simples. Por defecto, Knock\n"
-    "                   --sound '{\"accent\": {\"sound\": \"clave.ogg\", \"hz\": 500, \"ms\": 200}}'\n"
-    "                   Tipos: accent, beat, subdivision. Campos: sound (un id o un .ogg),\n"
-    "                   hz (32.7032 a 2093, por defecto 261.626: como se grabó),\n"
-    "                   ms (0 = entero, o de 5 a 2000)\n"
-    "  --list-sounds    los ids de los sonidos incorporados\n"
+    "  --bpm N          tempo, 1 to 900 (decimals allowed: 123.3). Default 120\n"
+    "  --pattern TEXT   the rhythm of one bar. Default [a, b, b, b]\n"
+    "                   a = accent, b = beat, c = subdivision, s = silence;\n"
+    "                   a sublist divides the beat: [a, [b,c], b, [b,c,c]]\n"
+    "  --sound JSON     the sound of each kind of click: a .json file, or the JSON\n"
+    "                   in single quotes. Default Knock\n"
+    "                   --sound '{\"accent\": {\"sound\": \"claves.ogg\", \"hz\": 500, \"ms\": 200}}'\n"
+    "                   Kinds: accent, beat, subdivision. Fields: sound (an id or an .ogg),\n"
+    "                   hz (32.7032 to 2093, default 261.626: as recorded),\n"
+    "                   ms (0 = whole, or 5 to 2000)\n"
+    "  --list-sounds    the ids of the built-in sounds\n"
     "\n"
-    "Mientras suena: espacio pausa y reanuda, q o Ctrl+C para.\n";
+    "While playing: space pauses and resumes, q or Ctrl+C stops.\n";
 
 volatile std::sig_atomic_t gQuit = 0;
 void onSignal(int) { gQuit = 1; }
@@ -154,19 +154,19 @@ int main(int argc, char** argv) {
             char* end = nullptr;
             const double bpm = std::strtod(value, &end);
             if (end == value || *end != '\0' || !std::isfinite(bpm)) {
-                std::fprintf(stderr, "--bpm: «%s» no es un número\n", value);
+                std::fprintf(stderr, "--bpm: '%s' is not a number\n", value);
                 return 2;
             }
             tempo = std::llround(bpm * 1'000'000.0);
             continue;
         }
-        std::fprintf(stderr, "opción desconocida o sin valor: %s\n\n%s", arg.c_str(), kUsage);
+        std::fprintf(stderr, "unknown option, or it has no value: %s\n\n%s", arg.c_str(), kUsage);
         return 2;
     }
 
     tickwave::Metronome met;
     if (!met.setTempo(tempo)) {
-        std::fprintf(stderr, "--bpm: tiene que estar entre 1 y 900\n");
+        std::fprintf(stderr, "--bpm: must be between 1 and 900\n");
         return 2;
     }
     try {
@@ -196,15 +196,15 @@ int main(int argc, char** argv) {
     config.pUserData = &out;
     ma_device device;
     if (ma_device_init(nullptr, &config, &device) != MA_SUCCESS) {
-        std::fprintf(stderr, "no se pudo abrir la salida de audio\n");
+        std::fprintf(stderr, "could not open the audio output\n");
         return 1;
     }
 
     try {
         set.sampleRate = static_cast<int>(device.sampleRate);
-        useSound(met, set, soundArg ? (soundArg->find('{') != std::string::npos ? "el JSON de --sound" : *soundArg) : "Knock");
+        useSound(met, set, soundArg ? (soundArg->find('{') != std::string::npos ? "the --sound JSON" : *soundArg) : "Knock");
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "el sonido: %s\n", e.what());
+        std::fprintf(stderr, "the sound: %s\n", e.what());
         ma_device_uninit(&device);
         return 1;
     }
@@ -217,7 +217,7 @@ int main(int argc, char** argv) {
     // does (PROPERTIES §13.4).
     met.play();
     if (ma_device_start(&device) != MA_SUCCESS) {
-        std::fprintf(stderr, "no se pudo arrancar la salida de audio\n");
+        std::fprintf(stderr, "could not start the audio output\n");
         ma_device_uninit(&device);
         return 1;
     }

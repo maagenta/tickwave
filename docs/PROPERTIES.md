@@ -552,7 +552,7 @@ Engine rules:
 The app keeps and uses these values; the engine does not receive them. Their preferences come from
 PREFERENCES and DATA-FORMAT §3. In the `.metronomy` file they go in `speedTrainer`, with these names
 ([METRONOMY-FILE §3](../../docs/METRONOMY-FILE.md#3-fields)), and in the CLI's `.tickwave` file
-([TICKWAVE-FILE §3](../cli/TICKWAVE-FILE.md#3-fields)).
+([TICKWAVE-FILE §3](TICKWAVE-FILE.md#3-fields)).
 
 | Value (app) | What it is | Default | Range | Requirements |
 |---|---|---|---|---|
@@ -599,7 +599,7 @@ tempo   100 ──── 105 ──── 110 ──── 115 ─ 130 ───
 
 These are the fields of `Preset.mute` (`MuteSpec`), and of the `mute` object of the `.metronomy`
 file with the same names ([METRONOMY-FILE §3](../../docs/METRONOMY-FILE.md#3-fields)), and of the CLI's
-`.tickwave` file ([TICKWAVE-FILE §3](../cli/TICKWAVE-FILE.md#3-fields)); `seed` is not saved.
+`.tickwave` file ([TICKWAVE-FILE §3](TICKWAVE-FILE.md#3-fields)); `seed` is not saved.
 
 | Property | Description | Type | Default | Range | Requirements | Applies at | In tickwave | Implemented |
 |---|---|---|---|---|---|---|---|---|

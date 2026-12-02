@@ -1,13 +1,13 @@
 # The `.tickwave` file
 
 The file `tickwave-cli` reads to play **one preset**: what tickwave plays, and the speed trainer that
-the CLI runs ([PROPERTIES-CLI.md](PROPERTIES-CLI.md), `loadPreset`). It is a format of the tool,
+the CLI runs ([PROPERTIES-CLI.md](../cli/PROPERTIES-CLI.md), `loadPreset`). It is a format of the tool,
 not of the library: tickwave has no text form of a preset
 ([ADR-0020](../../docs/adr/0020-live-mode-switches-presets-in-one-run.md)), and the reader is the
 CLI's, which already links nlohmann/json for `--sound`.
 
 **Names follow tickwave.** A field is written with the name, unit and values that
-[PROPERTIES.md](../docs/PROPERTIES.md) and `tickwave::Preset` give it: `tempo` in micro-BPM,
+[PROPERTIES.md](PROPERTIES.md) and `tickwave::Preset` give it: `tempo` in micro-BPM,
 `pattern` in its notation, `countIn`, `timer` and `mute` with the fields of their structs.
 `speedTrainer` is the one field tickwave does not run: it is not in `tickwave::Preset`. The program
 that plays the file keeps it and schedules each step with `setTempoAt` (PROPERTIES §9). Any other
@@ -149,4 +149,4 @@ Playing without it would change the exercise without a word.
 `loadPreset file.tickwave`, or `--loadPreset` at start, with the metronome stopped: it builds a
 `Preset` and calls `startPreset(preset, At::Now)`. It can be given once; the other options adjust
 the preset on top, whether they come before or after it. A command that arrives while the metronome
-plays is refused.
+plays is refused. The commands are in [COMMANDS.md](../cli/COMMANDS.md).

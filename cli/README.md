@@ -122,4 +122,4 @@ the prepared Knock.
 | `prepare.cpp` | Build tool: prepares Knock at one sample rate |
 | `embed.cmake` | Turns the sounds and the prepared bytes into `embedded.cpp` |
 | `PROPERTIES-CLI.md` | Which tickwave properties the CLI can use, and why |
-| `TICKWAVE-FILE.md` | The `.tickwave` file: one preset, which the CLI loads with `loadPreset` (later) |
+| `COMMANDS.md` | How the CLI is driven: one rule, `path value`, at a prompt and at launch (a proposal) |

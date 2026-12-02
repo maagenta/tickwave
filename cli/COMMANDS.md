@@ -1,0 +1,189 @@
+# `tickwave-cli` commands
+
+How the CLI is driven, at a prompt and at launch. This is a **proposal**: today `main.cpp` takes
+`--bpm`, `--pattern`, `--sound`, `--list-sounds` and `--help`, and with this they become `--tempo`,
+`--pattern`, `--sound`, `--listSounds` and `--help`. Which properties the CLI uses, and why, is in
+[PROPERTIES-CLI.md](PROPERTIES-CLI.md).
+
+The names are tickwave's: the same ones as in [PROPERTIES.md](../docs/PROPERTIES.md) and in the
+`.tickwave` file ([TICKWAVE-FILE.md](../docs/TICKWAVE-FILE.md)). There is nothing to learn twice.
+
+---
+
+## 1. One rule
+
+A line is a **path** and, after a space, a **value**. A path is the name of a property, with a dot
+to go inside an object.
+
+```
+tempo 120
+mute.randomBars.percent 30
+```
+
+At launch the same, with two dashes: `tickwave-cli --tempo 120 --mute.randomBars.percent 30`. A
+setting that is wrong stops the launch and says what is wrong; at the prompt, it only refuses that
+line.
+
+## 2. Values
+
+| Kind | Written as | Example |
+|---|---|---|
+| Number | digits; `tempo` also takes decimals | `countIn.n 2`, `tempo 123.3` |
+| Word | as in the file: `Bars`, `Beats`, `Time`, `Seconds`, `Up`, `Down`, `UpThenDown` | `timer.unit Time` |
+| Switch | `true` or `false` | `mute.enabled true` |
+| Pattern | the notation of PROPERTIES §4.1, in quotes | `pattern "[a, [b,c,c], b, b]"` |
+| Object | JSON, as in the file; **only the fields written change** | `mute {"randomBars": {"enabled": true, "percent": 20}}` |
+
+At launch, JSON goes in single quotes, so that the shell keeps its double quotes:
+`--mute '{"randomBars": {"enabled": true, "percent": 20}}'`.
+
+**`tempo` is the one exception to "the same as the file".** The file writes micro-BPM
+(`72000000`); the CLI takes BPM, with decimals, as the app's screen does.
+
+## 3. Reading
+
+A path on its own prints its current value: the whole node, nothing left out, an object on one line.
+
+```
+>tempo
+tempo: 120
+>mute.randomBars.percent
+mute.randomBars.percent: 20
+>mute
+mute: {"enabled":false,"regularBars":{"enabled":false,"playBars":3,"muteBars":1},"randomBars":{"enabled":true,"percent":20,"increaseOverSeconds":0},"randomBeats":{"enabled":false,"percent":20,"increaseOverSeconds":0}}
+```
+
+What is printed is what was asked for, which may not be what sounds this instant: a new tempo or
+rhythm enters on the next click, `mute` on the next bar or beat, and the count-in and the timer on
+the next `play`. It is the same as the engine's own "values as last requested".
+
+An object printed this way can be pasted back as a value. `mute.seed` prints the seed in use, or
+`none` before the first `play` (`getMuteSeed()`); it is not part of the object, as it is not in the
+file.
+
+The engine has getters for the tempo, the tempo percentage, the rhythm, the sound, the volume, the
+mixer and the seed, and none for `countIn`, `timer` and `mute`. The CLI keeps its own copy of
+those, which it needs anyway to merge a partial object.
+
+## 4. `show` and `showAll`
+
+`show` prints what affects the sound, and `showAll` prints everything.
+
+- `show`: `tempo` and `pattern` always. `countIn`, `timer`, `mute` and `speedTrainer` only when
+  they are switched on; inside `mute`, only the modes that are on, and nothing at all if
+  `mute.enabled` is off, because nothing sounds. A timer that is on but not armed (see 5) is shown:
+  it is on. The last line says what was left out.
+- `showAll`: every property, the switched-off ones with the values they keep.
+
+```
+>show
+tempo: 120
+pattern: [a, b, b, b]
+mute: {"enabled":true,"randomBars":{"enabled":true,"percent":20,"increaseOverSeconds":0}}
+off: countIn, timer, speedTrainer
+```
+
+What `show` prints is a minimal `.tickwave`, and what `showAll` prints is a complete one: a field
+left out is off, with its default values (TICKWAVE-FILE §3). Both can be saved and loaded.
+
+## 5. Nothing is switched on by itself
+
+A command sets exactly what it says, and nothing more. Some things have two switches that must both
+be on: in the engine a mute mode silences only if `mute.enabled` **and** its own `enabled` are on
+(`Metronome.cpp`). So:
+
+```
+>mute.randomBars.enabled true
+ok · but mute.enabled is off: nothing is muted until you switch it on
+>mute.enabled true
+ok · changes on the next bar
+```
+
+The CLI **warns**, and does not decide for the user, when a switch is on but cannot act:
+
+| Set | Why it does nothing |
+|---|---|
+| `mute.regularBars.enabled`, `mute.randomBars.enabled` or `mute.randomBeats.enabled` on, with `mute.enabled` off | the general switch is off |
+| `timer.enabled` on, with `timer.unit Time` and `timer.seconds` 0 | the timer is armed only with `Time` above 0 seconds (PROPERTIES §8); a timer of 0 does not end at once, it is not armed |
+
+Setting the values of something that is off gives no warning: off keeps its values, so that
+switching it on brings them back.
+
+## 6. Errors
+
+The CLI refuses what tickwave refuses, says the range, and changes nothing.
+
+```
+>timer.bars 0
+error: timer.bars goes from 1 to 9999
+>mute.randomBars.percent 22
+error: mute.randomBars.percent goes from 5 to 95, in steps of 5
+```
+
+The ranges are those of PROPERTIES §1 and TICKWAVE-FILE §4. A path that does not exist is an error
+that says so.
+
+## 7. Changing several things
+
+- **Inside one group, a command is atomic.** `setTimer` and `setMute` take the whole object in one
+  call, so changing one field of `mute` reads the CLI's copy, changes it, and gives the engine the
+  whole `MuteSpec`. `countIn` is two calls (`setCountIn(unit, n)` and `setCountIn(enabled)`).
+- **Between groups it is not.** `tempo 90` and then `pattern "[a,b,b]"` while playing can give one
+  click with the new tempo and the old rhythm, as each enters on its own click.
+- **To change everything together**, `loadPreset`.
+
+## 8. `loadPreset`
+
+`loadPreset gigue.tickwave`, or `--loadPreset gigue.tickwave` at launch, loads **one whole preset**:
+
+- It **replaces** everything: what the file leaves out goes back to its default.
+- It works only with the metronome stopped, and it is `startPreset(preset, At::Now)`. While playing
+  it is refused: `error: stop first`.
+- It can appear once at launch. The other options adjust the preset on top of it, whether they come
+  before or after.
+- A `speedTrainer` that is on is refused until the CLI runs the speed trainer, and the error says so.
+- The format is TICKWAVE-FILE.md, and it is read strictly.
+
+There is no list of presets and no changing preset while playing: that is the apps' live mode
+(ADR-0020).
+
+## 9. Defaults
+
+What each property is when nothing is said, and what a file that leaves it out gets. Off keeps its
+values.
+
+| Property | Default |
+|---|---|
+| `countIn` | `enabled` false, `unit` Bars, `n` 1 |
+| `timer` | `enabled` false, `unit` Bars, `bars` 16, `seconds` 0 |
+| `mute` | `enabled` false; `regularBars`: off, `playBars` 3, `muteBars` 1; `randomBars` and `randomBeats`: off, `percent` 20, `increaseOverSeconds` 0 |
+| `mute.seed` | none: tickwave draws one at each `play` |
+| `speedTrainer` | `enabled` false, `maximumTempoOn` false, `maximumBpm` 135, `stepBpm` 5, `trigger` {`unit` Bars, `bars` 4, `seconds` 30}, `shape` Up |
+
+## 10. The paths
+
+**Of a preset**, the same as the file: `tempo`, `pattern`, `countIn` (`enabled`, `unit`, `n`),
+`timer` (`enabled`, `unit`, `bars`, `seconds`), `mute` (`enabled`, `regularBars`, `randomBars`,
+`randomBeats`, `seed`) and `speedTrainer` (`enabled`, `maximumTempoOn`, `maximumBpm`, `stepBpm`,
+`trigger`, `shape`). `mute.seed` is the CLI's and the engine's, and the file does not write it. The
+speed trainer is later: the CLI has to write its logic (PROPERTIES-CLI, 9.2).
+
+**Of the sound and the output**, which are not part of a preset, with the names tickwave gives them:
+`tempoPercent`, `masterVolume`, `mixerFader.accent`, `mixerFader.beat`, `mixerFader.subdivision`,
+`pan` and `sound`. Their ranges are tickwave's.
+
+**Shortcuts** for the usual, which write the `pattern`: `beatsPerBar` and `clicksPerBeat`. A
+`pattern` written after them replaces what they wrote.
+
+**Words**, with no value: `play`, `pause`, `resume`, `stop`, `quit`, `tapTempo`, `silence`, `show`,
+`showAll`, `listSounds`, `help`; and with a file: `loadPreset`, `preview`. `help` lists them, and
+`help mute` the paths of that group with their range and default. No property is named like a word.
+
+---
+
+## Still open
+
+- **Keys while playing.** A space to pause and arrows for the tempo would clash with what is typed at
+  the prompt. A mode without a prompt, or the keys only when nothing is being typed, is to be decided.
+- **`beatsPerBar` and `clicksPerBeat`**, shortcuts that are not properties: whether they stay.
+- **`polyrhythm 3:2`**, later, as in PROPERTIES-CLI.

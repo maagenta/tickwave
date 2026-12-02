@@ -35,8 +35,8 @@ Playing · Bar 3 · Beat 2 · 120 BPM · 0:06
 - **Words:** `play`, `pause`, `resume`, `stop`, `quit`, `tapTempo`, `silence`, `show`, `showAll`,
   `listSounds`, `loadPreset FILE`, `preview` and `help`; `help mute` lists the properties of a group
   with their range and default.
-- **Keys**, with Alt (Option on a Mac), type their command at the prompt: ← → tempo ∓1, ↑ ↓ tempo ±5,
-  Space play and stop, P pause, T tap tempo, S silence, 9 0 volume ∓5, N M tempo % ∓10.
+- **Keys** type their command at the prompt. With Alt (Option on a Mac): ← → tempo ∓1, ↑ ↓ tempo ±5.
+  With Ctrl: O play and stop, P pause, T tap tempo, S silence, F G volume ∓5, V B tempo % ∓10.
 - **The speed trainer** (`speedTrainer.*`) runs in the CLI, as it does in the apps. So do `countIn`,
   `timer`, `mute`, `polyrhythm 3:2`, `tempoPercent`, `masterVolume`, `mixerFader.*` and `pan`.
 - **A script** works too: with the input not a terminal there is no prompt, one command per line is
@@ -156,8 +156,8 @@ ctest --test-dir build-cli --output-on-failure
   exclusively. On Linux, check that ALSA or PulseAudio is running.
 - Dropouts or clicks while playing: ask for a bigger buffer, `--buffer 20` (ms). The output is opened
   at launch and stays open until the end, silent while nothing plays.
-- The keys do not work: the terminal has to send Alt (see COMMANDS.md §11). The prompt and every
-  command work without them.
+- The keys do not work: see COMMANDS.md §11 for which key the terminal may be keeping. The prompt and
+  every command work without them.
 
 ## A single file
 
@@ -200,7 +200,7 @@ the prepared Knock.
 | File | What it is |
 |---|---|
 | `main.cpp` | The CLI: options, output with miniaudio and the loop that reads the keyboard |
-| `Console.hpp`, `Console.cpp` | The terminal: the prompt, the status line under it, the Alt keys |
+| `Console.hpp`, `Console.cpp` | The terminal: the prompt, the status line under it, the keys |
 | `Session.hpp`, `Session.cpp` | What the app would do: turns each command into calls to tickwave, keeps the settings, runs the speed trainer and the taps, writes the status line |
 | `Properties.hpp`, `Properties.cpp` | Every property with its range and default: one table for the commands, `show`, `help` and the file |
 | `PresetFile.hpp`, `PresetFile.cpp` | Reads a `.tickwave` file, strictly ([TICKWAVE-FILE.md](../docs/TICKWAVE-FILE.md)) |

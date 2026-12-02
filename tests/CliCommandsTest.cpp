@@ -1,5 +1,5 @@
 // The CLI's commands: the properties and their ranges, the groups, show and help, the `.tickwave`
-// file, the transport, the Alt keys, tap tempo and the status line (cli/COMMANDS.md). Every command
+// file, the transport, the keys, tap tempo and the status line (cli/COMMANDS.md). Every command
 // goes through Session, which gives tickwave what it asks; there is no speaker and no terminal.
 
 #include "PresetFile.hpp"
@@ -273,7 +273,7 @@ void testShowAllPrintsEverything() {
 void testHelpListsAndDescribes() {
     Rig r;
     const std::string general = r.say("help");
-    CHECK(has(general, "Words:") && has(general, "loadPreset FILE") && has(general, "Alt + Space"));
+    CHECK(has(general, "Words:") && has(general, "loadPreset FILE") && has(general, "Ctrl + O"));
     CHECK(has(r.say("help mute"), "mute.randomBars.percent  5 to 95, in steps of 5; default 20."));
     CHECK(has(r.say("help timer.bars"), "timer.bars  1 to 9999; default 16."));
     CHECK(has(r.say("help play"), "Starts from the beginning"));

@@ -24,7 +24,7 @@
 
 namespace cli {
 
-// What the Alt keys do (COMMANDS.md §11).
+// What the keys do (COMMANDS.md §11).
 enum class Key {
     TempoUp1, TempoDown1, TempoUp5, TempoDown5,
     PlayStop, PauseResume, TapTempo, Silence,

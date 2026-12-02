@@ -27,13 +27,13 @@ struct Word {
     const char* help;
 };
 const Word kWords[] = {
-    {"play", "play", "Starts from the beginning, with the count-in if it is on. Alt + Space"},
-    {"pause", "pause", "Holds the position; the clicks that were sounding finish. Alt + P"},
-    {"resume", "resume", "Goes on from where pause left it. Alt + P"},
-    {"stop", "stop", "Ends the run. Alt + Space"},
+    {"play", "play", "Starts from the beginning, with the count-in if it is on. Ctrl + O"},
+    {"pause", "pause", "Holds the position; the clicks that were sounding finish. Ctrl + P"},
+    {"resume", "resume", "Goes on from where pause left it. Ctrl + P"},
+    {"stop", "stop", "Ends the run. Ctrl + O"},
     {"quit", "quit", "Ends the program. Ctrl+C does the same"},
-    {"tapTempo", "tapTempo", "A tap: the tempo is that of the last taps. Alt + T"},
-    {"silence", "silence", "The volume to 0 and back to what it was; the position keeps going. Alt + S"},
+    {"tapTempo", "tapTempo", "A tap: the tempo is that of the last taps. Ctrl + T"},
+    {"silence", "silence", "The volume to 0 and back to what it was; the position keeps going. Ctrl + S"},
     {"show", "show", "What affects the sound"},
     {"showAll", "showAll", "Every property, the switched-off ones with the values they keep"},
     {"listSounds", "listSounds", "The ids of the built-in sounds"},
@@ -493,8 +493,8 @@ std::vector<std::string> Session::helpLines(const std::string& topic) const {
         for (const Word& w : kWords) lines.push_back(std::string("  ") + w.usage + "  " + w.help);
         lines.insert(lines.end(), {
             "",
-            "Keys (Alt, or Option on a Mac):  Alt + → ← ↑ ↓  tempo ±1 ±5 · Alt + Space  play/stop",
-            "  Alt + P  pause · Alt + T  tap tempo · Alt + S  silence · Alt + 9 0  volume ∓5 · Alt + N M  tempo % ∓10",
+            "Keys:  Alt (Option on a Mac) + → ← ↑ ↓  tempo ±1 ±5 · Ctrl + O  play/stop · Ctrl + P  pause",
+            "  Ctrl + T  tap tempo · Ctrl + S  silence · Ctrl + F G  volume ∓5 · Ctrl + V B  tempo % ∓10",
         });
         return lines;
     }

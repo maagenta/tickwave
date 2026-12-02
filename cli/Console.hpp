@@ -2,7 +2,7 @@
 #define TICKWAVE_CLI_CONSOLE_HPP
 
 // The terminal: a prompt where lines are typed, a status line under it that is rewritten while
-// the metronome plays, and the Alt keys (COMMANDS.md §11). macOS and Linux: it uses termios and
+// the metronome plays, and the keys (COMMANDS.md §11). macOS and Linux: it uses termios and
 // ANSI escapes.
 //
 //     >mute.randomBars.percent 30        the prompt, with the line being typed

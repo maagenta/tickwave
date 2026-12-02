@@ -206,17 +206,19 @@ run, the CLI says `Timer ended · played 1:23` and ends too; `stop` only stops.
 ## 11. Keys
 
 A key does what a word does, and **shows it**: it types the command at the prompt and presses Enter,
-as if the user had written it. All of them use **Alt** (Option on a Mac): a plain key would clash with
-what is being typed.
+as if the user had written it. The arrows use **Alt** (Option on a Mac) and the letters use **Ctrl**:
+a plain key would clash with what is being typed. Ctrl for the letters, because every terminal sends
+it as it is, with nothing to set; on a Mac, Option + 0 types `º` and Option + P types `π` unless the
+terminal is set to send Escape, and Ctrl + a digit has no byte of its own, so the keys are letters.
 
 ```
 Alt + →
 >tempo 121
 >
-Alt + Space, while playing
+Ctrl + O, while playing
 >stop
 >
-Alt + 9
+Ctrl + F
 >masterVolume 85
 >
 ```
@@ -227,14 +229,14 @@ Alt + 9
 | Alt + ← | `tempo` and the current minus 1 | not when it is at 1 BPM |
 | Alt + ↑ | `tempo` and the current plus 5 | not when it is at 900 BPM |
 | Alt + ↓ | `tempo` and the current minus 5 | not when it is at 1 BPM |
-| Alt + Space | `play`, or `stop` if it is playing | always |
-| Alt + P | `pause`, or `resume` if it is paused | not when it is stopped |
-| Alt + T | `tapTempo` | always |
-| Alt + S | `silence` | always |
-| Alt + 9 | `masterVolume` and the current minus 5 | not when it is at 0 % |
-| Alt + 0 | `masterVolume` and the current plus 5 | not when it is at 150 % |
-| Alt + N | `tempoPercent` and the current minus 10 | not when it is at its lowest |
-| Alt + M | `tempoPercent` and the current plus 10 | not when it is at its highest |
+| Ctrl + O | `play`, or `stop` if it is playing | always |
+| Ctrl + P | `pause`, or `resume` if it is paused | not when it is stopped |
+| Ctrl + T | `tapTempo` | always |
+| Ctrl + S | `silence` | always |
+| Ctrl + F | `masterVolume` and the current minus 5 | not when it is at 0 % |
+| Ctrl + G | `masterVolume` and the current plus 5 | not when it is at 150 % |
+| Ctrl + V | `tempoPercent` and the current minus 10 | not when it is at its lowest |
+| Ctrl + B | `tempoPercent` and the current plus 10 | not when it is at its highest |
 
 - **The command carries the new value**, worked out from the current one: `tempo 121`, not "plus 1".
   A key is the same line the user could type, so there is one way to do each thing.
@@ -260,21 +262,26 @@ percentage are the CLI's own: the app has no keys for them. The program ends wit
 
 The tempo percentage moves by 10 points (100 becomes 90, then 80), and the volume by 5.
 
-The CLI reads these sequences: Alt + a character as Escape and the character; Alt + an arrow as
-`Esc [ 1 ; 3 A…D` (xterm), as `Esc [ 1 ; 9 A…D`, or as `Esc Esc [ A…D`; and, for macOS's Terminal,
-Option + ← and → as `Esc b` and `Esc f`. The plain arrows walk through the line and the history, and
-Ctrl + A, E, K, U and W edit it. The keys were tried against the CLI in a pseudo-terminal with the
-xterm sequences; the real terminals are still to be tried.
+The CLI reads these: a Ctrl + letter as the byte the terminal sends for it (Ctrl + O is 0x0F); an
+Alt + an arrow as `Esc [ 1 ; 3 A…D` (xterm), as `Esc [ 1 ; 9 A…D`, or as `Esc Esc [ A…D`; and, for
+macOS's Terminal, Option + ← and → as `Esc b` and `Esc f`. The plain arrows walk through the line and
+the history, and Ctrl + A, E, K, U and W edit it.
 
-**To test.** The terminal has to send Alt in a way the CLI can read, and some do not by default:
-- in macOS's Terminal, *Use Option as Meta key* has to be on, or Option + P types `π` and Option + 9,
-  0 and M type `ª`, `º` and `µ`; Option + N is a dead key there, and has to be tried;
-- in iTerm2, the Option key has to be set to *Esc+*;
-- the arrows with Alt reach the CLI as escape sequences, which differ a little between terminals;
-- on some Linux desktops Alt + Space opens the window's menu before the terminal sees it.
+**The letters that are left out** are taken: Ctrl + C ends the program and Ctrl + Z suspends it (the
+terminal), Ctrl + H, I, J and M are Backspace, Tab and Enter, Ctrl + A, E, K, U and W edit the line, and
+Ctrl + D ends the input. Ctrl + O, S, V and Q never reach a program in a terminal's usual mode (the
+terminal keeps them to stop the output and the like), so the CLI puts the terminal in a mode where
+they arrive (`IXON` and `IEXTEN` off, in `Console`) and puts it back as it was when it ends.
 
-The CLI reads the keys itself, with the terminal in raw mode, so this is to be tried in Terminal,
-iTerm2 and one Linux terminal before it is relied on.
+The keys were tried against the CLI in a pseudo-terminal, with the bytes a terminal sends; none of the
+old Alt + letter does anything now.
+
+**To test.** In the real terminals, which are still to be tried:
+- that Ctrl + O, P, T, S, F, G, V and B arrive in Terminal, iTerm2 and one Linux terminal, and that
+  none is taken before the CLI sees it (a terminal's own shortcuts);
+- that the arrows with Alt arrive: they are escape sequences, which differ a little between
+  terminals, and no setting is needed for them, because Option + an arrow is not a character;
+- on some Linux desktops an Alt + arrow may be a shortcut of the desktop.
 
 ---
 

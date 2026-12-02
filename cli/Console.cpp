@@ -13,18 +13,29 @@ namespace cli {
 
 namespace {
 
-// The key an Alt + character is (COMMANDS.md §11). `b` and `f` are what macOS's Terminal sends for
-// Option + ← and Option + →.
+// The key a Ctrl + letter is (COMMANDS.md §11): the byte the terminal sends is the letter minus 64.
+// Ctrl is used because every terminal sends it as it is; Option on a Mac turns the key into another
+// character (Option + 0 is `º`) unless the terminal is set to send Escape instead. The letters left
+// out are taken: C, Z (the terminal), H, I, J, M (Backspace, Tab, Enter), A, E, K, U, W (the line)
+// and D (end of input).
+bool ctrlKey(char c, Key& key) {
+    switch (c) {
+        case 0x0f: key = Key::PlayStop; return true;      // Ctrl + O
+        case 0x10: key = Key::PauseResume; return true;   // Ctrl + P
+        case 0x14: key = Key::TapTempo; return true;      // Ctrl + T
+        case 0x13: key = Key::Silence; return true;       // Ctrl + S
+        case 0x06: key = Key::VolumeDown; return true;    // Ctrl + F
+        case 0x07: key = Key::VolumeUp; return true;      // Ctrl + G
+        case 0x16: key = Key::PercentDown; return true;   // Ctrl + V
+        case 0x02: key = Key::PercentUp; return true;     // Ctrl + B
+        default: return false;
+    }
+}
+
+// The key an Escape and a character is. Only `b` and `f`: macOS's Terminal sends them for
+// Option + ← and Option + →, and the other Alt + character are not keys.
 bool altCharacter(char c, Key& key) {
     switch (c) {
-        case ' ': key = Key::PlayStop; return true;
-        case 'p': case 'P': key = Key::PauseResume; return true;
-        case 't': case 'T': key = Key::TapTempo; return true;
-        case 's': case 'S': key = Key::Silence; return true;
-        case '9': key = Key::VolumeDown; return true;
-        case '0': key = Key::VolumeUp; return true;
-        case 'n': case 'N': key = Key::PercentDown; return true;
-        case 'm': case 'M': key = Key::PercentUp; return true;
         case 'f': key = Key::TempoUp1; return true;
         case 'b': key = Key::TempoDown1; return true;
         default: return false;
@@ -48,8 +59,11 @@ Console::Console() {
     interactive_ = isatty(STDIN_FILENO) && isatty(STDOUT_FILENO) && tcgetattr(STDIN_FILENO, &saved_) == 0;
     if (!interactive_) return;
     // No line buffering and no echo, so a key arrives as it is pressed. Ctrl+C still sends SIGINT.
+    // Without IXON, Ctrl+S and Ctrl+Q reach the program instead of stopping the output; without
+    // IEXTEN, so do Ctrl+V, Ctrl+O and Ctrl+Y.
     termios raw = saved_;
-    raw.c_lflag &= ~static_cast<tcflag_t>(ICANON | ECHO);
+    raw.c_iflag &= ~static_cast<tcflag_t>(IXON);
+    raw.c_lflag &= ~static_cast<tcflag_t>(ICANON | ECHO | IEXTEN);
     raw.c_cc[VMIN] = 0;
     raw.c_cc[VTIME] = 0;
     interactive_ = tcsetattr(STDIN_FILENO, TCSANOW, &raw) == 0;
@@ -262,7 +276,7 @@ bool Console::decodeEscape(std::size_t& i, std::vector<Input>& out) {
         return true;
     }
 
-    // Escape and a character: Alt + that character.
+    // Escape and a character: Option + ← or → in macOS's Terminal (`b`, `f`); no other is a key.
     i += 2;
     if (altCharacter(next, input.key)) out.push_back(input);
     return true;
@@ -291,6 +305,11 @@ void Console::feed(std::vector<Input>& out) {
             } else if (c != '\r') {
                 input_ += c;
             }
+            continue;
+        }
+        Key key{};
+        if (ctrlKey(c, key)) {
+            out.push_back({Input::Kind::Key, "", key});
             continue;
         }
         switch (c) {

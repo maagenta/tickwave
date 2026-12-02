@@ -4,7 +4,7 @@
 //
 //     tickwave-cli [--tempo 120] [--pattern "[a, b, b, b]"] [--sound claves.json] [--loadPreset file.tickwave]
 //
-// It plays as soon as it starts, and is driven by lines typed at a prompt or by Alt keys while it
+// It plays as soon as it starts, and is driven by lines typed at a prompt or by keys while it
 // plays (cli/COMMANDS.md). Every property is also an option, with two dashes.
 // macOS and Linux for now: the keys use termios.
 
@@ -58,8 +58,8 @@ constexpr const char* kUsage =
     "  --help\n"
     "\n"
     "At the prompt, help lists every command and `help mute` the properties of a group. While it plays,\n"
-    "Alt (Option on a Mac) with: ← → tempo ∓1, ↑ ↓ tempo ±5, Space play/stop, P pause, T tap tempo,\n"
-    "S silence, 9 0 volume ∓5, N M tempo % ∓10. Ctrl+C or `quit` ends it.\n";
+    "Alt (Option on a Mac) with ← → tempo ∓1, ↑ ↓ tempo ±5. Ctrl with: O play/stop, P pause, T tap tempo,\n"
+    "S silence, F G volume ∓5, V B tempo % ∓10. Ctrl+C or `quit` ends it.\n";
 
 volatile std::sig_atomic_t gQuit = 0;
 void onSignal(int) { gQuit = 1; }
@@ -208,7 +208,7 @@ int main(int argc, char** argv) {
     }
     for (const std::string& line : session.run("show").lines) console.print(line);
     session.run("play", cli::Session::From::Key);
-    if (console.interactive()) console.print("Type help for the commands. Alt + Space plays and stops, Ctrl+C ends.");
+    if (console.interactive()) console.print("Type help for the commands. Ctrl + O plays and stops, Ctrl+C ends.");
 
     bool quit = false;
     while (!gQuit && !quit) {

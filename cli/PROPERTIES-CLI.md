@@ -34,8 +34,8 @@ go inside an object, and the value; at launch the same with two dashes.
 | 2 | Buffer size | Optional | `--buffer 20` (ms) | miniaudio lets you choose it. It is only needed if dropouts are heard |
 | 2 | Underruns (counting them and suggesting a bigger buffer) | No | - | miniaudio offers no underrun counter common to all systems, like Oboe's `getXRunCount()` |
 | 2 | Pan (SN-6) | Yes | `pan -30` | The output applies it when going from mono to stereo, and in the CLI the output is the function miniaudio calls. It is multiplying each sample by two gains |
-| 3 | `tempo` | Yes | `tempo 120` (BPM, with decimals); keys ↑ ↓ (±1) and ← → (±5) | It is the basics of a metronome. While playing, the change enters on the next click, as in the app |
-| 3 | `tempoPercent` | Yes | `tempoPercent 80`; keys `[` `]` | Useful to practice slower without losing the original tempo |
+| 3 | `tempo` | Yes | `tempo 120` (BPM, with decimals); keys Alt + → ← (±1) and Alt + ↑ ↓ (±5) | It is the basics of a metronome. While playing, the change enters on the next click, as in the app |
+| 3 | `tempoPercent` | Yes | `tempoPercent 80`; keys Alt + N (-10) and Alt + M (+10) | Useful to practice slower without losing the original tempo |
 | 3 | `tempoAfterPercent` | Yes | Shown in the status line | It is a reading: it says the tempo that really sounds |
 | 4 | `pattern` | Yes | `--pattern "[a, [b,c], b, b]"` | The CLI passes the text to `Pattern::parse` as it is. That way any rhythm can be written without a screen |
 | 4 | `beatsPerBar`, `clicksPerBeat` | Yes | `beatsPerBar 3`, `clicksPerBeat 2` | A shortcut for the usual: the CLI writes the `pattern` for the user (`[[a,c], [b,c], [b,c]]`) |
@@ -44,14 +44,14 @@ go inside an object, and the value; at launch the same with two dashes.
 | 5 | The sound: set, custom sound, pitch and cut of each kind of click | Yes, done | `--sound claves.json`, or the JSON in the command | One JSON describes the whole `SoundSet`: `sound` (a built-in id or an `.ogg`), `hz` and `ms` per kind of click ([README.md](README.md), *The sound*). It is kept in a file and reused, and there are not two ways of saying the same thing: that is why there is no `--accent-hz` or `--sound woodblock` |
 | 5 | `clickGain` | Optional | - | The mixer faders do the same and are easier to understand |
 | 5 | `attackMs` | No | - | It only exists in the default synthesized set, and is not adjusted |
-| 5 | `masterVolume` | Yes | `masterVolume 80`; keys `-` `+` | A tickwave setting. It enters with a 5 ms ramp, with no click |
-| 5 | Mute (SN-5) | Yes | Key `m` | Like the app: volume to 0 and back to what it was. The position keeps advancing |
+| 5 | `masterVolume` | Yes | `masterVolume 80`; keys Alt + 9 (-5) and Alt + 0 (+5) | A tickwave setting. It enters with a 5 ms ramp, with no click |
+| 5 | Mute (SN-5) | Yes | Alt + S, or `silence` | Like the app: volume to 0 and back to what it was. The position keeps advancing |
 | 5 | `mixerFader` (accent, beat, subdivision) | Yes | `mixerFader.accent 100`, `mixerFader.beat 70`, `mixerFader.subdivision 45` | A tickwave setting per kind of click |
 | 5 | `limiter`, `pitchShift`, `sampleConversion` | Yes, automatic | - | They happen inside tickwave when preparing or mixing |
 | 5.1 | `preview`, `previewSet` | Yes | `preview claves.json` | It plays a set or a sound and ends. The CLI calls `render()` while `isPreviewing()` is `true` |
 | 5.2 | `savePrepared` and `setSound(set, bytes)` | Yes, done, for Knock | - | Knock comes prepared inside the binary at 44,100 and 48,000 Hz ([README.md](README.md)). For another sound, preparing it takes 17 to 60 ms at launch: a cache on disk is not worth it |
 | 6 | Voices, versions and mixing | Yes, automatic | - | All of it is internal to tickwave |
-| 7 | `play`, `pause`, `resume`, `stop` | Yes | It starts when run; space pauses and resumes; `q` or Ctrl+C stops | It is the transport. See *What to keep in mind*, point 1 |
+| 7 | `play`, `pause`, `resume`, `stop` | Yes | It starts when run; Alt + Space starts and stops; Alt + P pauses and resumes; `quit` or Ctrl+C ends the program | It is the transport. See *What to keep in mind*, point 1 |
 | 7 | `countIn` | Yes | `countIn.enabled true`, `countIn.n 1`, `countIn.unit Bars` (or `Beats`) | A tickwave setting. Useful to start playing on time |
 | 7.1 | `startPreset` | Later | `loadPreset file.tickwave`, or `--loadPreset` at launch | A single preset, with the metronome stopped: it is `startPreset(preset, At::Now)`. No list of presets, no changing preset while playing and no `n` key: that belongs to the apps' live mode (ADR-0020). The file is the one in [`TICKWAVE-FILE.md`](../docs/TICKWAVE-FILE.md); `--loadPreset` can only appear once, and the other options adjust it on top, whether they come before or after. A field the CLI cannot yet touch, like `speedTrainer` turned on, gives an error and does not start |
 | 7.1 | `cancelPending` | No | - | There is only something to cancel when a preset waits for the end of the bar, and the CLI loads the preset with the metronome stopped |
@@ -66,7 +66,7 @@ go inside an object, and the value; at launch the same with two dashes.
 | 10 | Flash, vibration, animation limit | No | - | No screen and no vibration motor. A line of text is not a flash |
 | 10 | Latency offset (EN-5) | No | - | It only moves what is seen. For a line of text that precision is not needed |
 | 11 | Keys (`PLAY_STOP`, `TEMPO_UP_1`…) | Yes | The ones above | The CLI's interactive mode is these same actions, with the keyboard |
-| 11 | Tap tempo (TP-6, TP-7) | Yes | Key `t` | It belongs to the app: it measures the taps with a clock (`steady_clock`) and calls `setTempo()`. The engine uses no clocks, and does not need to |
+| 11 | Tap tempo (TP-6, TP-7) | Yes | Alt + T, or `tapTempo` | It belongs to the app: it measures the taps with a clock (`steady_clock`) and calls `setTempo()`. The engine uses no clocks, and does not need to |
 | 11 | Pedals | Yes | - | Most Bluetooth pedals send keys, so they work with the CLI's keys |
 | 11 | MIDI | No | - | It would need another library. It can be added later if needed |
 | 11 | Notification, orientation | No | - | They do not exist in a terminal |

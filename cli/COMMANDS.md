@@ -179,11 +179,50 @@ speed trainer is later: the CLI has to write its logic (PROPERTIES-CLI, 9.2).
 `showAll`, `listSounds`, `help`; and with a file: `loadPreset`, `preview`. `help` lists them, and
 `help mute` the paths of that group with their range and default. No property is named like a word.
 
+## 11. Keys
+
+A key that is not typed at the prompt does the same as a word. All of them use **Alt** (Option on a
+Mac): a plain key would clash with what is being typed, and with Alt a key works at any moment,
+even in the middle of a line, which it leaves as it is.
+
+| Keys | What it does | Same as |
+|---|---|---|
+| Alt + → | tempo +1 BPM | `tempo` plus 1 |
+| Alt + ← | tempo -1 BPM | `tempo` minus 1 |
+| Alt + ↑ | tempo +5 BPM | `tempo` plus 5 |
+| Alt + ↓ | tempo -5 BPM | `tempo` minus 5 |
+| Alt + Space | starts if it is stopped, stops if it is playing | `play`, `stop` |
+| Alt + P | pauses if it is playing, goes on if it is paused | `pause`, `resume` |
+| Alt + T | one tap of the tap tempo | `tapTempo` |
+| Alt + S | silences; brings the volume back if it is silenced | `silence` |
+| Alt + 9 | volume -5 % | `masterVolume` minus 5 |
+| Alt + 0 | volume +5 % | `masterVolume` plus 5 |
+| Alt + N | tempo percentage -10 | `tempoPercent` minus 10 |
+| Alt + M | tempo percentage +10 | `tempoPercent` plus 10 |
+
+The first keys are the app's key actions (DATA-FORMAT §3.1) without `PREVIOUS_ITEM` and
+`NEXT_ITEM`, which need a list of presets, and with a key for `pause`. The volume and the tempo
+percentage are the CLI's own: the app has no keys for them. The program ends with Ctrl+C or `quit`.
+
+The tempo percentage moves by 10 points (100 becomes 90, then 80), and the volume by 5.
+
+At the end of a range (1 or 900 BPM for the tempo, the volume's and the percentage's own) a key
+changes nothing. After a tempo key the status line
+shows the new tempo, and after the others, the volume or the percentage.
+
+**To test.** The terminal has to send Alt in a way the CLI can read, and some do not by default:
+- in macOS's Terminal, *Use Option as Meta key* has to be on, or Option + P types `π` and Option + 9,
+  0 and M type `ª`, `º` and `µ`; Option + N is a dead key there, and has to be tried;
+- in iTerm2, the Option key has to be set to *Esc+*;
+- the arrows with Alt reach the CLI as escape sequences, which differ a little between terminals;
+- on some Linux desktops Alt + Space opens the window's menu before the terminal sees it.
+
+The CLI reads the keys itself, with the terminal in raw mode, so this is to be tried in Terminal,
+iTerm2 and one Linux terminal before it is relied on.
+
 ---
 
 ## Still open
 
-- **Keys while playing.** A space to pause and arrows for the tempo would clash with what is typed at
-  the prompt. A mode without a prompt, or the keys only when nothing is being typed, is to be decided.
 - **`beatsPerBar` and `clicksPerBeat`**, shortcuts that are not properties: whether they stay.
 - **`polyrhythm 3:2`**, later, as in PROPERTIES-CLI.

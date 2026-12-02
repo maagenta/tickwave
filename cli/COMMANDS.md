@@ -181,34 +181,60 @@ speed trainer is later: the CLI has to write its logic (PROPERTIES-CLI, 9.2).
 
 ## 11. Keys
 
-A key that is not typed at the prompt does the same as a word. All of them use **Alt** (Option on a
-Mac): a plain key would clash with what is being typed, and with Alt a key works at any moment,
-even in the middle of a line, which it leaves as it is.
+A key does what a word does, and **shows it**: it types the command at the prompt and presses Enter,
+as if the user had written it. All of them use **Alt** (Option on a Mac): a plain key would clash with
+what is being typed.
 
-| Keys | What it does | Same as |
+```
+Alt + →
+>tempo 121
+>
+Alt + Space, while playing
+>stop
+>
+Alt + 9
+>masterVolume 85
+>
+```
+
+| Keys | Types | When |
 |---|---|---|
-| Alt + → | tempo +1 BPM | `tempo` plus 1 |
-| Alt + ← | tempo -1 BPM | `tempo` minus 1 |
-| Alt + ↑ | tempo +5 BPM | `tempo` plus 5 |
-| Alt + ↓ | tempo -5 BPM | `tempo` minus 5 |
-| Alt + Space | starts if it is stopped, stops if it is playing | `play`, `stop` |
-| Alt + P | pauses if it is playing, goes on if it is paused | `pause`, `resume` |
-| Alt + T | one tap of the tap tempo | `tapTempo` |
-| Alt + S | silences; brings the volume back if it is silenced | `silence` |
-| Alt + 9 | volume -5 % | `masterVolume` minus 5 |
-| Alt + 0 | volume +5 % | `masterVolume` plus 5 |
-| Alt + N | tempo percentage -10 | `tempoPercent` minus 10 |
-| Alt + M | tempo percentage +10 | `tempoPercent` plus 10 |
+| Alt + → | `tempo` and the current plus 1 | not when it is at 900 BPM |
+| Alt + ← | `tempo` and the current minus 1 | not when it is at 1 BPM |
+| Alt + ↑ | `tempo` and the current plus 5 | not when it is at 900 BPM |
+| Alt + ↓ | `tempo` and the current minus 5 | not when it is at 1 BPM |
+| Alt + Space | `play`, or `stop` if it is playing | always |
+| Alt + P | `pause`, or `resume` if it is paused | not when it is stopped |
+| Alt + T | `tapTempo` | always |
+| Alt + S | `silence` | always |
+| Alt + 9 | `masterVolume` and the current minus 5 | not when it is at 0 % |
+| Alt + 0 | `masterVolume` and the current plus 5 | not when it is at 150 % |
+| Alt + N | `tempoPercent` and the current minus 10 | not when it is at its lowest |
+| Alt + M | `tempoPercent` and the current plus 10 | not when it is at its highest |
+
+- **The command carries the new value**, worked out from the current one: `tempo 121`, not "plus 1".
+  A key is the same line the user could type, so there is one way to do each thing.
+- **A step that would pass the end goes to the end**: 898 plus 5 types `tempo 900`. When it is
+  already at the end nothing is typed; it is not an error and shows nothing.
+- **A line half typed is kept.** The CLI sets it aside, shows the key's command and its result, and
+  writes the half line again after the new prompt, with the cursor where it was.
+
+```
+>mute.randomBars.per
+Alt + →
+>tempo 121
+>mute.randomBars.per
+```
+
+- **A command from a key leaves out its `ok`**, so that holding a key does not fill the screen. An
+  error or a warning still shows.
+- **It is not added to the history**, which the arrows of the prompt walk through, for the same reason.
 
 The first keys are the app's key actions (DATA-FORMAT §3.1) without `PREVIOUS_ITEM` and
 `NEXT_ITEM`, which need a list of presets, and with a key for `pause`. The volume and the tempo
 percentage are the CLI's own: the app has no keys for them. The program ends with Ctrl+C or `quit`.
 
 The tempo percentage moves by 10 points (100 becomes 90, then 80), and the volume by 5.
-
-At the end of a range (1 or 900 BPM for the tempo, the volume's and the percentage's own) a key
-changes nothing. After a tempo key the status line
-shows the new tempo, and after the others, the volume or the percentage.
 
 **To test.** The terminal has to send Alt in a way the CLI can read, and some do not by default:
 - in macOS's Terminal, *Use Option as Meta key* has to be on, or Option + P types `π` and Option + 9,

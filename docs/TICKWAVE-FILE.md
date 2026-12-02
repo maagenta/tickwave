@@ -87,7 +87,7 @@ The least one: `tempo` and `pattern`. Everything else is off, with its default v
 | `speedTrainer.trigger` | `{ unit: Bars · Seconds, bars, seconds }` | no | PROPERTIES §9.2 `trigger` |
 | `speedTrainer.shape` | `Up` · `Down` · `UpThenDown` | no | PROPERTIES §9.2 `shape` |
 
-`MuteSpec.seed` is not written: tickwave draws one at each `play()`; the CLI has `--muteSeed` to
+`MuteSpec.seed` is not written: tickwave draws one at each `play()`; the CLI has `--mute.seed` to
 repeat an exercise. The tempo percentage, the sound, the volume and the mixer are not part of a
 preset, so they are not in the file.
 
@@ -128,9 +128,9 @@ written.
 The ranges are those of PROPERTIES §1 and of each section the table names. The reaction is the
 tool's: it plays one file the person wrote, so it tells them what is wrong and does not fix it.
 
-A reader that cannot run something the file asks for says so and does not start: `tickwave-cli`
-before it runs the speed trainer refuses a file with `speedTrainer.enabled` true, and tells why.
-Playing without it would change the exercise without a word.
+A reader that cannot run something the file asks for says so and does not start: playing without it
+would change the exercise without a word. `tickwave-cli` runs the speed trainer (PROPERTIES §9.2), so
+it plays a file with `speedTrainer.enabled` true whole; one that did not would have to refuse it.
 
 ---
 

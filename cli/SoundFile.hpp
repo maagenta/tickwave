@@ -5,7 +5,7 @@
 // (README.md, *The sound*):
 //
 //     {
-//       "accent":      { "sound": "claves.ogg", "hz": 500, "ms": 200 },
+//       "accent":      { "sound": "claves.ogg", "hz": 500, "ms": 200, "gain": 1.2 },
 //       "beat":        { "sound": "metronome.woodblock" },
 //       "subdivision": { "sound": "drums.hi_hat_closed", "hz": 196 }
 //     }
@@ -26,8 +26,9 @@ std::shared_ptr<const tickwave::DecodedSound> decodeKnock();
 
 // The SoundSet --sound describes, every sound already read and decoded and every value checked,
 // at `sampleRate`. `arg` is JSON if it starts with `{`, and the path of a JSON file if not.
-// Throws std::runtime_error with a message for the user, saying where the mistake is.
-tickwave::SoundSet readSound(const std::string& arg, int sampleRate);
+// Throws std::runtime_error with a message for the user, saying where the mistake is; it starts
+// with `label`, the name of what was being set (`--sound` at launch, `sound` at the prompt).
+tickwave::SoundSet readSound(const std::string& arg, int sampleRate, const std::string& label = "--sound");
 
 }  // namespace cli
 

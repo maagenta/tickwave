@@ -1,9 +1,10 @@
 # `tickwave-cli` commands
 
-How the CLI is driven, at a prompt and at launch. This is a **proposal**: today `main.cpp` takes
-`--bpm`, `--pattern`, `--sound`, `--list-sounds` and `--help`, and with this they become `--tempo`,
-`--pattern`, `--sound`, `--listSounds` and `--help`. Which properties the CLI uses, and why, is in
-[PROPERTIES-CLI.md](PROPERTIES-CLI.md).
+How the CLI is driven, at a prompt and at launch. It is what the CLI does: `Properties.cpp` holds
+the properties with their ranges and defaults, `Session.cpp` what each command does and `Console.cpp`
+the prompt and the keys. The first version's `--bpm` and `--list-sounds` became `--tempo` and
+`--listSounds`, and there are no longer two names for anything. Which properties the CLI uses, and
+why, is in [PROPERTIES-CLI.md](PROPERTIES-CLI.md).
 
 The names are tickwave's: the same ones as in [PROPERTIES.md](../docs/PROPERTIES.md) and in the
 `.tickwave` file ([TICKWAVE-FILE.md](../docs/TICKWAVE-FILE.md)). There is nothing to learn twice.
@@ -33,12 +34,21 @@ line.
 | Switch | `true` or `false` | `mute.enabled true` |
 | Pattern | the notation of PROPERTIES §4.1, in quotes | `pattern "[a, [b,c,c], b, b]"` |
 | Object | JSON, as in the file; **only the fields written change** | `mute {"randomBars": {"enabled": true, "percent": 20}}` |
+| File | the path of a file, or JSON | `loadPreset gigue.tickwave`, `sound claves.json` |
 
 At launch, JSON goes in single quotes, so that the shell keeps its double quotes:
 `--mute '{"randomBars": {"enabled": true, "percent": 20}}'`.
 
-**`tempo` is the one exception to "the same as the file".** The file writes micro-BPM
-(`72000000`); the CLI takes BPM, with decimals, as the app's screen does.
+Two exceptions to "the same as the file":
+
+- **`tempo`.** The file writes micro-BPM (`72000000`); the CLI takes BPM, with decimals, as the
+  app's screen does.
+- **`sound`.** It takes the whole JSON, not only the fields written: a kind of click left out is
+  Knock's, as without `--sound` (README.md, *The sound*), and `sound {}` is Knock. A path in the
+  JSON is relative to the JSON's file, or to the current folder if it is written in the command.
+
+A word is written in any case at the prompt (`bars`, `UPTHENDOWN`) and is read back as the file
+writes it; in a `.tickwave` it has to be exact. `pan` also takes `left`, `centre` and `right`.
 
 ## 3. Reading
 
@@ -72,7 +82,9 @@ those, which it needs anyway to merge a partial object.
 - `show`: `tempo` and `pattern` always. `countIn`, `timer`, `mute` and `speedTrainer` only when
   they are switched on; inside `mute`, only the modes that are on, and nothing at all if
   `mute.enabled` is off, because nothing sounds. A timer that is on but not armed (see 5) is shown:
-  it is on. The last line says what was left out.
+  it is on. What is not part of a preset (`tempoPercent`, `masterVolume`, `mixerFader`, `pan`,
+  `sound`) is shown when it is not at its default, since it changes what sounds. The last line says
+  what was left out.
 - `showAll`: every property, the switched-off ones with the values they keep.
 
 ```
@@ -83,8 +95,9 @@ mute: {"enabled":true,"randomBars":{"enabled":true,"percent":20,"increaseOverSec
 off: countIn, timer, speedTrainer
 ```
 
-What `show` prints is a minimal `.tickwave`, and what `showAll` prints is a complete one: a field
-left out is off, with its default values (TICKWAVE-FILE §3). Both can be saved and loaded.
+What `show` prints is a minimal `.tickwave` in content, and what `showAll` prints is a complete one:
+a field left out is off, with its default values (TICKWAVE-FILE §3). They print `path: value` lines,
+with the tempo in BPM, not the file itself.
 
 ## 5. Nothing is switched on by itself
 
@@ -141,8 +154,9 @@ that says so.
   it is refused: `error: stop first`.
 - It can appear once at launch. The other options adjust the preset on top of it, whether they come
   before or after.
-- A `speedTrainer` that is on is refused until the CLI runs the speed trainer, and the error says so.
-- The format is TICKWAVE-FILE.md, and it is read strictly.
+- A `speedTrainer` that is on is run, as if it had been switched on at the prompt.
+- The format is TICKWAVE-FILE.md, and it is read strictly: the first mistake stops it, names the
+  file and the field, and nothing changes.
 
 There is no list of presets and no changing preset while playing: that is the apps' live mode
 (ADR-0020).
@@ -166,18 +180,28 @@ values.
 `timer` (`enabled`, `unit`, `bars`, `seconds`), `mute` (`enabled`, `regularBars`, `randomBars`,
 `randomBeats`, `seed`) and `speedTrainer` (`enabled`, `maximumTempoOn`, `maximumBpm`, `stepBpm`,
 `trigger`, `shape`). `mute.seed` is the CLI's and the engine's, and the file does not write it. The
-speed trainer is later: the CLI has to write its logic (PROPERTIES-CLI, 9.2).
+speed trainer is the CLI's (PROPERTIES-CLI, 9.2): during a run `tempo` reads the tempo it has
+reached, and `stop` goes back to the one that was set.
 
 **Of the sound and the output**, which are not part of a preset, with the names tickwave gives them:
-`tempoPercent`, `masterVolume`, `mixerFader.accent`, `mixerFader.beat`, `mixerFader.subdivision`,
-`pan` and `sound`. Their ranges are tickwave's.
+`tempoPercent`, `tempoAfterPercent` (only read), `masterVolume`, `mixerFader.accent`,
+`mixerFader.beat`, `mixerFader.subdivision`, `pan` and `sound`. Their ranges are tickwave's.
+`buffer` (ms, 1 to 500) is the output's, and can only be set at launch, as the output is opened
+once. `startOnTapTempo` is the app's TP-7: while stopped, the second tap starts the metronome; on by
+default.
 
-**Shortcuts** for the usual, which write the `pattern`: `beatsPerBar` and `clicksPerBeat`. A
-`pattern` written after them replaces what they wrote.
+**Shortcuts** for the usual, which write the `pattern`: `beatsPerBar` and `clicksPerBeat`, each
+keeping the other number, and `polyrhythm 3:2` or `polyrhythm 4:3:5` (A beats per bar, B and C clicks
+per bar; PROPERTIES-CLI, 4). A `pattern` written after them replaces what they wrote.
 
 **Words**, with no value: `play`, `pause`, `resume`, `stop`, `quit`, `tapTempo`, `silence`, `show`,
-`showAll`, `listSounds`, `help`; and with a file: `loadPreset`, `preview`. `help` lists them, and
-`help mute` the paths of that group with their range and default. No property is named like a word.
+`showAll`, `listSounds`, `help`; and with a file: `loadPreset`, and `preview`, which takes nothing (the
+sound in use), `accent`, `beat` or `subdivision` (one kind of click), or a JSON or a file (a set that
+is not kept). `preview` works only while stopped. `help` lists them, and `help mute` the paths of that
+group with their range and default. No property is named like a word.
+
+`play` while playing starts again from the beginning, as tickwave's does. When the timer ends the
+run, the CLI says `Timer ended · played 1:23` and ends too; `stop` only stops.
 
 ## 11. Keys
 
@@ -236,6 +260,12 @@ percentage are the CLI's own: the app has no keys for them. The program ends wit
 
 The tempo percentage moves by 10 points (100 becomes 90, then 80), and the volume by 5.
 
+The CLI reads these sequences: Alt + a character as Escape and the character; Alt + an arrow as
+`Esc [ 1 ; 3 A…D` (xterm), as `Esc [ 1 ; 9 A…D`, or as `Esc Esc [ A…D`; and, for macOS's Terminal,
+Option + ← and → as `Esc b` and `Esc f`. The plain arrows walk through the line and the history, and
+Ctrl + A, E, K, U and W edit it. The keys were tried against the CLI in a pseudo-terminal with the
+xterm sequences; the real terminals are still to be tried.
+
 **To test.** The terminal has to send Alt in a way the CLI can read, and some do not by default:
 - in macOS's Terminal, *Use Option as Meta key* has to be on, or Option + P types `π` and Option + 9,
   0 and M type `ª`, `º` and `µ`; Option + N is a dead key there, and has to be tried;
@@ -248,7 +278,20 @@ iTerm2 and one Linux terminal before it is relied on.
 
 ---
 
+## 12. What it prints
+
+- **The status line**, under the prompt and rewritten as the metronome plays, from the marks:
+  `Playing · Bar 3/16 · Beat 2 · 120 BPM (80%) · 0:42 of 5:00 · muted`. `Bar 3/16` shows when the
+  timer counts bars and `of 5:00` when it counts time; a count-in counts down as `Count-in 2.3`
+  (bars) or `Count-in 3` (beats); `(80%)` is the tempo percentage; `silent` is a volume of 0. It
+  says `Stopped` and `Paused` too.
+- **When the input is not a terminal** (a pipe, a file, nothing), there is no prompt and no status
+  line: the CLI reads one command per line, prints plain lines, and carries on playing when the
+  input ends, until Ctrl+C or the timer. `quit` ends it. So it can be scripted:
+  `printf 'tempo 100\nshow\nquit\n' | tickwave-cli`.
+
 ## Still open
 
-- **`beatsPerBar` and `clicksPerBeat`**, shortcuts that are not properties: whether they stay.
-- **`polyrhythm 3:2`**, later, as in PROPERTIES-CLI.
+- **The keys in real terminals**: Terminal, iTerm2 and one Linux terminal (see 11).
+- **`UpThenDown`**: it comes back down to the tempo the run started at and stops there. If it should
+  go up again and keep going, PROPERTIES §9.2 has to say so first.

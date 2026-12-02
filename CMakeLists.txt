@@ -143,7 +143,7 @@ target_compile_definitions(tickwave_ogg_tests PRIVATE
     TICKWAVE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 add_test(NAME ogg_decoder COMMAND tickwave_ogg_tests)
 
-# tickwave-cli: a metronome in the terminal (cli/PROPIEDADES-CLI.md). Off by default, so an app
+# tickwave-cli: a metronome in the terminal (cli/PROPERTIES-CLI.md). Off by default, so an app
 # that adds tickwave never builds it nor gets miniaudio.
 #     cmake -S . -B build-cli -DTICKWAVE_BUILD_CLI=ON -DCMAKE_BUILD_TYPE=Release
 #     cmake --build build-cli --target tickwave-cli
@@ -200,16 +200,41 @@ if(TICKWAVE_BUILD_CLI)
         COMMENT "Embedding the built-in sounds in tickwave-cli"
         VERBATIM)
 
-    add_executable(tickwave-cli cli/main.cpp cli/SoundFile.cpp "${cli_out}/embedded.cpp")
-    target_include_directories(tickwave-cli PRIVATE cli)
-    # nlohmann/json, to read --sound (third_party/nlohmann_json/README.md). Header only; SYSTEM, so
-    # tickwave's strict warnings do not apply to it.
-    target_include_directories(tickwave-cli SYSTEM PRIVATE third_party/nlohmann_json)
-    target_link_libraries(tickwave-cli PRIVATE tickwave tickwave_ogg tickwave_sync miniaudio)
+    # Everything the CLI does but the speaker and the terminal: the commands, the properties, the
+    # speed trainer, the taps. A library of its own, so the tests can run it with no output.
+    add_library(tickwave-cli-core STATIC
+        cli/Session.cpp cli/Properties.cpp cli/PresetFile.cpp cli/PatternTools.cpp cli/SpeedTrainer.cpp
+        cli/SoundFile.cpp "${cli_out}/embedded.cpp")
+    target_include_directories(tickwave-cli-core PUBLIC cli)
+    # nlohmann/json, to read --sound and the .tickwave file (third_party/nlohmann_json/README.md).
+    # Header only; SYSTEM, so tickwave's strict warnings do not apply to it.
+    target_include_directories(tickwave-cli-core SYSTEM PUBLIC third_party/nlohmann_json)
+    target_link_libraries(tickwave-cli-core PUBLIC tickwave tickwave_ogg tickwave_sync)
+    target_compile_options(tickwave-cli-core PRIVATE -Wall -Wextra -Wpedantic)
+
+    add_executable(tickwave-cli cli/main.cpp cli/Console.cpp)
+    target_link_libraries(tickwave-cli PRIVATE tickwave-cli-core miniaudio)
     target_compile_options(tickwave-cli PRIVATE -Wall -Wextra -Wpedantic)
     # Every library of ours is static already. On Linux the C++ runtime goes inside too; macOS
     # has no static libc++, and every Mac carries the system one.
     if(NOT APPLE AND NOT WIN32)
         target_link_options(tickwave-cli PRIVATE -static-libstdc++ -static-libgcc)
     endif()
+
+    # The CLI's own tests: the pattern tools and the taps, the properties and the commands, and the
+    # speed trainer against the engine.
+    add_executable(tickwave_cli_pattern_tests tests/CliPatternTest.cpp)
+    target_link_libraries(tickwave_cli_pattern_tests PRIVATE tickwave-cli-core)
+    target_compile_options(tickwave_cli_pattern_tests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME cli_pattern COMMAND tickwave_cli_pattern_tests)
+
+    add_executable(tickwave_cli_commands_tests tests/CliCommandsTest.cpp)
+    target_link_libraries(tickwave_cli_commands_tests PRIVATE tickwave-cli-core)
+    target_compile_options(tickwave_cli_commands_tests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME cli_commands COMMAND tickwave_cli_commands_tests)
+
+    add_executable(tickwave_cli_speed_trainer_tests tests/CliSpeedTrainerTest.cpp)
+    target_link_libraries(tickwave_cli_speed_trainer_tests PRIVATE tickwave-cli-core)
+    target_compile_options(tickwave_cli_speed_trainer_tests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME cli_speed_trainer COMMAND tickwave_cli_speed_trainer_tests)
 endif()

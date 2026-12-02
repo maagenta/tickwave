@@ -292,6 +292,10 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+The terminal metronome has its own tests (the commands, the properties, the speed trainer and the
+taps); they are built and run with the rest when the CLI is on, `cmake -S . -B build -DTICKWAVE_BUILD_CLI=ON`
+([cli/README.md](cli/README.md)).
+
 The tests that call from two threads (sound, preview, marks) are also run with
 ThreadSanitizer, and all of them with AddressSanitizer and UBSan, in another folder:
 

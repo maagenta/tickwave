@@ -96,13 +96,13 @@ They are fixed. The engine depends on them, and changing them changes the format
 | `Pattern::kMaxBeats` | Beats per bar | 1–16 | ME-1, DOMAIN §3 | Yes | Yes |
 | `Pattern::kMaxSubdivisions` | Clicks per beat | 1–16 | ME-2, DOMAIN §3 | Yes | Yes |
 | Ticks in a bar | Length of a bar in ticks, implicit in the click calculation | `kTicksPerBeat × beats`, max. 11 531 520 | DOMAIN §4 | Yes | Yes (implicit) |
-| `Metronome::kMinTempo` / `kMaxTempo` | Tempo range, in micro-BPM | 1 – 900 BPM | DOMAIN §3 (`Tempo.MIN`, `ABSOLUTE_MAX`), METRONOMY-FILE §6 | Yes | Yes |
+| `Metronome::kMinTempo` / `kMaxTempo` | Tempo range, in micro-BPM | 1 – 900 BPM | DOMAIN §3 (`Tempo.MIN`, `ABSOLUTE_MAX`), TICKWAVE-FILE §4 | Yes | Yes |
 | `Metronome::kMinTempoPercent` / `kMaxTempoPercent` | Range of the tempo percentage | 10 – 200 % | TP-9 | Yes | Yes |
 | `Metronome::kMinCountIn` / `kMaxCountIn` | Length of the count-in, in bars or in beats | 1 – 99 | TM-5 | Yes | Yes |
 | `Metronome::kMinTimerBars` / `kMaxTimerBars` / `kMaxTimerSeconds` | Timer limits | 1 – 9999 bars; 0 – 5999 s (99:59) | TM-1, TM-2, DOMAIN §6 | Yes | Yes |
 | `Metronome::kMinMuteBars` / `kMaxMuteBars`, `kMinMutePercent` / `kMaxMutePercent` / `kMutePercentStep` | Mute bars/beats limits | N and M: 1 – 99; percentage: 5 – 95, in steps of 5 | ST-7 to ST-9, ADR-0025 | Yes | Yes |
 | `Metronome::kMaxMarks` | Marks the ring keeps; a new one is written over the oldest (§10) | 64 | ENGINE §3, ADR-0021 | Yes | Yes |
-| `Pattern::kAccentBit` / `kBeatBit` / `kSubdivisionBit` | Sound bits of a click: accent, beat, subdivision; no repeats | 0 – 3 sounds | DOMAIN §3, METRONOMY-FILE §6 | Yes | Yes |
+| `Pattern::kAccentBit` / `kBeatBit` / `kSubdivisionBit` | Sound bits of a click: accent, beat, subdivision; no repeats | 0 – 3 sounds | DOMAIN §3, TICKWAVE-FILE §4 | Yes | Yes |
 | `MAX_VOICES` | Clicks at once in the mix: the one sounding and the ones fading out where another click cut them; in tickwave, `Metronome::kMaxVoices` | **4** | ENGINE §5, ADR-0037 | Yes | Yes |
 | `ClickLibrary::kMaxClicksPerSecond` | Most clicks per second: 900 BPM × 16 clicks per beat. The shortest version of a sound lasts `sampleRate / 240` frames or less, the shortest gap (4.2 ms) | 240 | ADR-0037 | Yes | Yes |
 | `ClickLibrary::kCutFadeMs` | How long a click takes to fade out when the next one comes sooner than planned | 1.5 ms | ADR-0037 | Yes | Yes |
@@ -156,7 +156,7 @@ the render (ENGINE §7).
 
 | Property | Description | Type and unit | Default | Range | Requirements | Applies at | In tickwave | Implemented |
 |---|---|---|---|---|---|---|---|---|
-| `tempo` | Base tempo of the run | Long, micro-BPM | 120 BPM (`120 000 000`) | 1 – 900 BPM (`1 000 000 … 900 000 000`) | TP-1, DOMAIN §3, METRONOMY-FILE §6 | Click | Yes | Yes (`setTempo`) |
+| `tempo` | Base tempo of the run | Long, micro-BPM | 120 BPM (`120 000 000`) | 1 – 900 BPM (`1 000 000 … 900 000 000`) | TP-1, DOMAIN §3, TICKWAVE-FILE §4 | Click | Yes | Yes (`setTempo`) |
 | `tempoPercent` | Percentage of the tempo that sounds | Int, % | 100 | 10 – 200 (100 fixed) | TP-9, DOMAIN §6 | Click | Yes | Yes (`setTempoPercent`) |
 | `tempoAfterPercent` | Tempo that sounds: the base tempo scaled by the percentage | Long, micro-BPM | `tempo × tempoPercent / 100` | Clamped to 1 – 900 BPM, what the engine can play. It can go past `maxBpm`. Recalculated with each change of tempo (also those of the speed trainer) or of percentage | DOMAIN §6, TP-9 | Click | Yes | Yes (`getTempoAfterPercent()`) |
 
@@ -205,7 +205,7 @@ A rhythm is a list in square brackets with **between 1 and 16 beats**. Each elem
 |---|---|---|
 | Beats per bar | `1` to `16` | REQUIREMENTS ME-1 |
 | Clicks per beat (sublist) | `1` to `16` | REQUIREMENTS ME-2 |
-| Letters in a group | `1` to `3` of `a`, `b` and `c`, no repeats. A click with no sound is written `s` | DOMAIN §3 (cell); METRONOMY-FILE §6 (0–3, no repeats) |
+| Letters in a group | `1` to `3` of `a`, `b` and `c`, no repeats. A click with no sound is written `s` | DOMAIN §3 (cell); TICKWAVE-FILE §4 (0–3, no repeats) |
 | `s` mixed with other letters | Not allowed | A silence cannot sound at the same time as something else |
 | Sublists inside sublists | Not allowed | DOMAIN §4: one subdivision per beat |
 | Upper case | Allowed: `A` is `a` | — |
@@ -550,9 +550,8 @@ Engine rules:
 ### 9.2 Speed trainer: the app's part
 
 The app keeps and uses these values; the engine does not receive them. Their preferences come from
-PREFERENCES and DATA-FORMAT §3. In the `.metronomy` file they go in `speedTrainer`, with these names
-([METRONOMY-FILE §3](../../docs/METRONOMY-FILE.md#3-fields)), and in the CLI's `.tickwave` file
-([TICKWAVE-FILE §3](TICKWAVE-FILE.md#3-fields)).
+PREFERENCES and DATA-FORMAT §3. In the `.tickwave` and `.metronomy` files they go in `speedTrainer`, with
+these names ([TICKWAVE-FILE §3](TICKWAVE-FILE.md#3-fields)).
 
 | Value (app) | What it is | Default | Range | Requirements |
 |---|---|---|---|---|
@@ -597,9 +596,8 @@ tempo   100 ──── 105 ──── 110 ──── 115 ─ 130 ───
 
 ### 9.3 Mute bars/beats
 
-These are the fields of `Preset.mute` (`MuteSpec`), and of the `mute` object of the `.metronomy`
-file with the same names ([METRONOMY-FILE §3](../../docs/METRONOMY-FILE.md#3-fields)), and of the CLI's
-`.tickwave` file ([TICKWAVE-FILE §3](TICKWAVE-FILE.md#3-fields)); `seed` is not saved.
+These are the fields of `Preset.mute` (`MuteSpec`), and of the `mute` object of the `.tickwave` and
+`.metronomy` files, with the same names ([TICKWAVE-FILE §3](TICKWAVE-FILE.md#3-fields)); `seed` is not saved.
 
 | Property | Description | Type | Default | Range | Requirements | Applies at | In tickwave | Implemented |
 |---|---|---|---|---|---|---|---|---|

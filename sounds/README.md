@@ -45,6 +45,8 @@ drums/029_808_Kick_2.ogg         →  808 Kick 2      →  drums.808_kick_2
   tal como son ([ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md)).
 - Knock es el predeterminado: el set incorporado `knock` y el sonido propio, que lo usa en los
   tres papeles, acento, pulso y subdivisión (DATA-FORMAT §3).
-- El origen y la licencia de los de Drum kit van en `ASSETS.md` antes de publicar tickwave o la
-  app, porque los dos los llevan (`DI-5`,
-  [ADR-0013](../../docs/adr/0013-open-source-and-licensing.md)); todavía no está.
+- Los de Drum kit se renderizaron de TimGM6mb.sf2 (GPL-2); el origen, la licencia y el proceso
+  van en `drums/CREDITS.txt` y `drums/LICENSE-GPL-2.txt` (`DI-5`,
+  [ADR-0013](../../docs/adr/0013-open-source-and-licensing.md)). Los sonidos sin tono (aplausos,
+  hi-hats cerrados, ride 808, Brush Snr 2) se movieron por la razón de su pico más bajo, no
+  quedan afinados en C4.

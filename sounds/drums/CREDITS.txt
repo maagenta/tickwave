@@ -1,0 +1,9 @@
+Rendered from TimGM6mb.sf2 (c) 2004 Tim Brechbill, 2010 David Bolton.
+License: GPL-2 (see LICENSE-GPL-2.txt). Source soundfont: https://github.com/musescore/musescore-old
+Rendered at 44.1 kHz, no reverb/chorus, velocity 110. Then each sound was made mono, moved to base
+frequency C4 (261.63 Hz) with Rubber Band R3 (--fine, time ratio 1, same length to the sample),
+normalized to -1 dBFS and encoded as Vorbis q6.
+Kits: Standard, Room, Power, Electronic, TR-808, Jazz and Brush; Hi-Hat Half-Open is the open hat
+cut at 0.45 s with a fade (General MIDI has no half-open hat).
+Noise sounds with no real pitch (the claps, Hi-Hat Closed, 808 Closed Hat, 808 Ride, Brush Snr 2)
+were shifted by the ratio measured on their lowest spectral peak; they are not tuned to C4.

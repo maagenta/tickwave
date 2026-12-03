@@ -5,7 +5,7 @@
 // (README.md, *The sound*):
 //
 //     {
-//       "accent":      { "sound": "claves.ogg", "hz": 500, "ms": 200, "gain": 1.2 },
+//       "accent":      { "sound": "claves.ogg", "hz": 500, "lengthMs": 200, "gain": 1.2 },
 //       "beat":        { "sound": "metronome.woodblock" },
 //       "subdivision": { "sound": "drums.hi_hat_closed", "hz": 196 }
 //     }

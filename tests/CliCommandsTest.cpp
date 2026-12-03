@@ -1,5 +1,5 @@
 // The CLI's commands: the properties and their ranges, the groups, show and help, the `.tickwave`
-// file, the transport, the keys, tap tempo and the status line (cli/MANUAL.md). Every command
+// file, the transport, the keys, tap tempo and the status line (cli/docs/MANUAL.md). Every command
 // goes through Session, which gives tickwave what it asks; there is no speaker and no terminal.
 
 #include "PresetFile.hpp"
@@ -294,11 +294,15 @@ void testTheSoundIsSetFromJson() {
     Rig r;
     CHECK(r.say("sound") == "sound: {}");
     CHECK(has(r.say(R"(sound {"accent": {"hz": 3000}})"), "sound: accent.hz: 3000 is out of range"));
-    CHECK(has(r.say(R"(sound {"accent": {"duration": 3}})"), "Each kind of click accepts sound, hz, ms and gain"));
+    CHECK(has(r.say(R"(sound {"accent": {"duration": 3}})"), "Each kind of click accepts sound, hz, lengthMs and gain"));
+    CHECK(has(r.say(R"(sound {"accent": {"ms": 200}})"), "accent.ms: does not exist"));
+    CHECK(has(r.say(R"(sound {"accent": {"lengthMs": 3}})"), "accent.lengthMs: 3 is out of range"));
     CHECK(has(r.say(R"(sound {"accent": {"gain": 3}})"), "accent.gain: 3 is out of range"));
     CHECK(has(r.say(R"(sound {"loud": {}})"), "The kinds of click are accent, beat and subdivision"));
     CHECK(has(r.say("sound nothing.json"), "could not open 'nothing.json'"));
     CHECK(r.say("sound") == "sound: {}");  // nothing changed
+    CHECK(has(r.say(R"(sound {"accent": {"lengthMs": 200}})"), "ok"));
+    CHECK(r.say("sound") == R"(sound: {"accent": {"lengthMs": 200}})");
 
     const std::string said = r.say(R"(sound {"accent": {"sound": "metronome.knock", "hz": 392, "gain": 1.5}})");
     CHECK(startsWith(said, "ok · Sound: the sound JSON, prepared "));

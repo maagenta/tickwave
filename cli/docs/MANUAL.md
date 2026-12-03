@@ -16,7 +16,7 @@ tickwave-cli --help
 
 `tickwave-cli` is a metronome that plays as soon as it starts, and then reads commands at a
 prompt, or from the keyboard keys, while it plays. tickwave makes the sound and
-[miniaudio](../third_party/miniaudio/README.md) sends it to the speaker. It works on macOS and Linux;
+[miniaudio](../../third_party/miniaudio/README.md) sends it to the speaker. It works on macOS and Linux;
 Windows is not supported.
 
 It has the practice tools of the Metronomy apps: tempo and tempo percentage, any rhythm, polyrhythms,
@@ -315,9 +315,9 @@ sounds: the accent on G4, the beat as recorded (C4) and the subdivision on G3.
 ```json
 {
   // comments are allowed
-  "accent":      { "sound": "claves.ogg", "hz": 500, "ms": 200, "gain": 1.2 },
+  "accent":      { "sound": "claves.ogg", "hz": 500, "lengthMs": 200, "gain": 1.2 },
   "beat":        { "sound": "metronome.woodblock" },
-  "subdivision": { "sound": "drums.hi_hat_closed", "hz": 196, "ms": 150 }
+  "subdivision": { "sound": "drums.hi_hat_closed", "hz": 196, "lengthMs": 150 }
 }
 ```
 
@@ -330,21 +330,21 @@ tickwave-cli --sound '{"accent": {"sound": "drums.808_clap", "hz": 392}}'
 |---|---|---|---|
 | `sound` | A built-in sound, by its id (`--listSounds`), or the path of an Ogg Vorbis | `metronome.knock` | An id that starts with `metronome.` or `drums.`, or an `.ogg` |
 | `hz` | The pitch. At 261.626 Hz (C4) it sounds as recorded; at another, it goes up or down without changing the length | 261.626 | 32.7032 (C1) – 2093 (C7) |
-| `ms` | Where it is cut, with a 2 ms fade. `0` leaves it whole | `0` | `0`, or 5 – 2000 |
+| `lengthMs` | Where it is cut, with a 2 ms fade. `0` leaves it whole | `0` | `0`, or 5 – 2000 |
 | `gain` | How loud the sound is made, as a multiple of itself. The mixer (`mixerFader.*`) moves it while playing; this one is part of the sound | `1` | 0 – 2 |
 
 The kinds of click are `accent`, `beat` and `subdivision`. A path to an `.ogg` is relative to the
 JSON's file, so `claves.json` and `claves.ogg` can be moved together; with the JSON written in the
 command, it is relative to the current folder. The ids are Metronomy's: the group and the name, in
 lower case, with `_`; `drums/013_Hi-Hat_Closed.ogg` is `drums.hi_hat_closed`
-([sounds/README.md](../sounds/README.md)). The sound is not part of a preset, and a `.tickwave` file
+([sounds/README.md](../../sounds/README.md)). The sound is not part of a preset, and a `.tickwave` file
 does not change it.
 
 Everything is checked before the output is opened, and an error says where it is:
 
 ```
 --sound: accent.hz: 3000 is out of range: from 32.7032 (C1) to 2093 (C7)
---sound: accent.duration: does not exist. Each kind of click accepts sound, hz, ms and gain
+--sound: accent.duration: does not exist. Each kind of click accepts sound, hz, lengthMs and gain
 ```
 
 Read, `sound` prints what it was given, or `{}`. *Applies at:* the next `play`.
@@ -527,7 +527,7 @@ When it ends after playing, it prints `Played 1:23`.
 }
 ```
 
-The fields, the ranges and the complete example are in [TICKWAVE-FILE.md](../docs/TICKWAVE-FILE.md).
+The fields, the ranges and the complete example are in [TICKWAVE-FILE.md](../../docs/TICKWAVE-FILE.md).
 
 **A sound file** is the JSON of [`sound`](#--sound-json-or-file), with an `.ogg` next to it if it
 uses one of its own.
@@ -581,6 +581,6 @@ while stopped.
 
 ## SEE ALSO
 
-[README.md](README.md) (building, and the sound), [COMMANDS.md](COMMANDS.md) (why the commands are
+[README.md](../README.md) (building, and the sound), [COMMANDS.md](COMMANDS.md) (why the commands are
 as they are), [PROPERTIES-CLI.md](PROPERTIES-CLI.md) (which tickwave properties the CLI uses),
-[TICKWAVE-FILE.md](../docs/TICKWAVE-FILE.md), [PROPERTIES.md](../docs/PROPERTIES.md).
+[TICKWAVE-FILE.md](../../docs/TICKWAVE-FILE.md), [PROPERTIES.md](../../docs/PROPERTIES.md).

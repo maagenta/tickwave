@@ -7,8 +7,8 @@ is what the CLI does: `Properties.cpp` holds the properties with their ranges an
 `--bpm` and `--list-sounds` became `--tempo` and `--listSounds`, and there are no longer two names for
 anything. Which properties the CLI uses, and why, is in [PROPERTIES-CLI.md](PROPERTIES-CLI.md).
 
-The names are tickwave's: the same ones as in [PROPERTIES.md](../docs/PROPERTIES.md) and in the
-`.tickwave` file ([TICKWAVE-FILE.md](../docs/TICKWAVE-FILE.md)). There is nothing to learn twice.
+The names are tickwave's: the same ones as in [PROPERTIES.md](../../docs/PROPERTIES.md) and in the
+`.tickwave` file ([TICKWAVE-FILE.md](../../docs/TICKWAVE-FILE.md)). There is nothing to learn twice.
 
 ---
 

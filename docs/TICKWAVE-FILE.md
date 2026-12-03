@@ -1,7 +1,7 @@
 # The `.tickwave` file
 
 The file `tickwave-cli` reads to play **one preset**: what tickwave plays, and the speed trainer that
-the CLI runs ([PROPERTIES-CLI.md](../cli/PROPERTIES-CLI.md), `loadPreset`). It is a format of the tool,
+the CLI runs ([PROPERTIES-CLI.md](../cli/docs/PROPERTIES-CLI.md), `loadPreset`). It is a format of the tool,
 not of the library: tickwave has no text form of a preset
 ([ADR-0020](../../docs/adr/0020-live-mode-switches-presets-in-one-run.md)), and the reader is the
 CLI's, which already links nlohmann/json for `--sound`.
@@ -149,4 +149,4 @@ it plays a file with `speedTrainer.enabled` true whole; one that did not would h
 `loadPreset file.tickwave`, or `--loadPreset` at start, with the metronome stopped: it builds a
 `Preset` and calls `startPreset(preset, At::Now)`. It can be given once; the other options adjust
 the preset on top, whether they come before or after it. A command that arrives while the metronome
-plays is refused. The commands are in [MANUAL.md](../cli/MANUAL.md).
+plays is refused. The commands are in [MANUAL.md](../cli/docs/MANUAL.md).

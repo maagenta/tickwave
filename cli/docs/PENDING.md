@@ -76,7 +76,7 @@ the output of `help`.
 does (COMMANDS, KEYS). Decide whether it stays as the front door, short and with the risk of falling
 behind, or its lists become a link to the manual.
 
-**Where it comes from.** [README.md](README.md#using-it).
+**Where it comes from.** [README.md](../README.md#using-it).
 
 **Closed when.** It is decided, and the README says the same as the manual or points to it.
 
@@ -94,7 +94,7 @@ through `Session::keyCommand`, so learning is assigning a message to one of them
 
 - **A library.** miniaudio does no MIDI, and `third_party/` has four libraries, all linked into the
   binary. A library that links ALSA directly would break the Linux build's "None to build"
-  ([README.md](README.md), *Building*): miniaudio opens ALSA with `dlopen` so as not to depend on it.
+  ([README.md](../README.md), *Building*): miniaudio opens ALSA with `dlopen` so as not to depend on it.
   This is not checked for any library in particular.
 - **What counts as the same key.** A message is a type, a channel and a number; the velocity is
   ignored, and a *note on* with velocity 0 is a *note off*. A pedal sends one message when it is

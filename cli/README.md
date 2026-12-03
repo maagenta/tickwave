@@ -3,8 +3,8 @@
 A terminal metronome made with tickwave. tickwave makes the sound and
 [miniaudio](../third_party/miniaudio/README.md) sends it to the speaker. It works on macOS and Linux;
 Windows is not supported. It uses every tickwave property that makes sense without a screen, and what
-the apps do (the speed trainer, the taps, the polyrhythms): see [PROPERTIES-CLI.md](PROPERTIES-CLI.md).
-Every command, option and key is in the manual, [MANUAL.md](MANUAL.md).
+the apps do (the speed trainer, the taps, the polyrhythms): see [PROPERTIES-CLI.md](docs/PROPERTIES-CLI.md).
+Every command, option and key is in the manual, [MANUAL.md](docs/MANUAL.md).
 
 ```sh
 tickwave-cli --tempo 96 --pattern "[a, [b,c], b, b]" --sound claves.json
@@ -17,7 +17,7 @@ It plays as soon as it starts. `--help` shows the options.
 
 Every property is an option, with its name and two dashes, and the same line works at the prompt
 without them. A line is a path and a value; a path on its own prints its value
-([MANUAL.md](MANUAL.md)).
+([MANUAL.md](docs/MANUAL.md)).
 
 ```
 >tempo 120
@@ -53,9 +53,9 @@ the prompt it is `sound`, with the same value, and it takes the place of the sou
 ```json
 {
   // comments are allowed
-  "accent":      { "sound": "claves.ogg", "hz": 500, "ms": 200, "gain": 1.2 },
+  "accent":      { "sound": "claves.ogg", "hz": 500, "lengthMs": 200, "gain": 1.2 },
   "beat":        { "sound": "metronome.woodblock" },
-  "subdivision": { "sound": "drums.hi_hat_closed", "hz": 196, "ms": 150 }
+  "subdivision": { "sound": "drums.hi_hat_closed", "hz": 196, "lengthMs": 150 }
 }
 ```
 
@@ -71,7 +71,7 @@ single quotes, so that the terminal does not touch the double quotes or the brac
 |---|---|---|---|
 | `sound` | A built-in sound, by its id (`tickwave-cli --listSounds`), or the path of an Ogg Vorbis | `metronome.knock` | An id that starts with `metronome.` or `drums.`, or an `.ogg` |
 | `hz` | The pitch. At 261.626 Hz (C4) it sounds as recorded; at another, it goes up or down without changing the length | 261.626 (C4) | 32.7032 (C1) – 2,093 (C7) |
-| `ms` | Where it is cut, with a 2 ms fade. `0` leaves it whole | `0` | `0`, or 5 – 2,000 |
+| `lengthMs` | Where it is cut, with a 2 ms fade. `0` leaves it whole | `0` | `0`, or 5 – 2,000 |
 | `gain` | How loud the sound is made, as a multiple of itself. The mixer faders (`mixerFader.*`) move it while playing; this one is part of the sound | `1` | 0 – 2 |
 
 - The kinds of click are `accent`, `beat` and `subdivision`. **A kind that is missing** sounds as
@@ -86,7 +86,7 @@ single quotes, so that the terminal does not touch the double quotes or the brac
 
   ```
   --sound: accent.hz: 3000 is out of range: from 32.7032 (C1) to 2093 (C7)
-  --sound: accent.duration: does not exist. Each kind of click accepts sound, hz, ms and gain
+  --sound: accent.duration: does not exist. Each kind of click accepts sound, hz, lengthMs and gain
   ```
 
 In Metronomy the sound is not part of a preset (DATA-FORMAT §1), and it is not here either: the
@@ -156,7 +156,7 @@ ctest --test-dir build-cli --output-on-failure
   exclusively. On Linux, check that ALSA or PulseAudio is running.
 - Dropouts or clicks while playing: ask for a bigger buffer, `--buffer 20` (ms). The output is opened
   at launch and stays open until the end, silent while nothing plays.
-- The keys do not work: see [MANUAL.md](MANUAL.md#if-a-key-does-nothing) for which key the terminal
+- The keys do not work: see [MANUAL.md](docs/MANUAL.md#if-a-key-does-nothing) for which key the terminal
   may be keeping. The prompt and every command work without them.
 
 ## A single file
@@ -213,10 +213,10 @@ the prepared Knock.
 | `Embedded.hpp` | What goes inside the binary |
 | `prepare.cpp` | Build tool: prepares Knock at one sample rate |
 | `embed.cmake` | Turns the sounds and the prepared bytes into `embedded.cpp` |
-| `PROPERTIES-CLI.md` | Which tickwave properties the CLI can use, and why |
-| `MANUAL.md` | The manual: every option, command and key, at launch and at the prompt |
-| `COMMANDS.md` | Why the commands are as they are: one rule, `path value`, at a prompt and at launch |
-| `PENDING.md` | What is still to do or to decide in the CLI |
+| `docs/PROPERTIES-CLI.md` | Which tickwave properties the CLI can use, and why |
+| `docs/MANUAL.md` | The manual: every option, command and key, at launch and at the prompt |
+| `docs/COMMANDS.md` | Why the commands are as they are: one rule, `path value`, at a prompt and at launch |
+| `docs/PENDING.md` | What is still to do or to decide in the CLI |
 | `../.clangd` | At the root of the repository. Tells clangd (the analyzer that editors and Claude Code use to underline mistakes) where the include folders are, as it does not read `CMakeLists.txt`. If an include folder changes there, change it in this file too |
 
 The tests are in `../tests/`: `CliPatternTest.cpp`, `CliCommandsTest.cpp` and `CliSpeedTrainerTest.cpp`.

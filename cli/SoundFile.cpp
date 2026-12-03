@@ -75,9 +75,9 @@ private:
     std::map<std::string, std::shared_ptr<const tickwave::DecodedSound>> cache_;
 };
 
-// One kind of click: {"sound": …, "hz": …, "ms": …, "gain": …}, each optional.
+// One kind of click: {"sound": …, "hz": …, "lengthMs": …, "gain": …}, each optional.
 tickwave::ClickSound readKind(const Json& kind, const std::string& name, Sounds& sounds, const std::string& label) {
-    if (!kind.is_object()) throw error(label, name, "must be an object: {\"sound\": …, \"hz\": …, \"ms\": …}");
+    if (!kind.is_object()) throw error(label, name, "must be an object: {\"sound\": …, \"hz\": …, \"lengthMs\": …}");
 
     tickwave::ClickSound click{.sample = sounds.get("metronome.knock", name)};
     for (const auto& [key, value] : kind.items()) {
@@ -93,7 +93,7 @@ tickwave::ClickSound readKind(const Json& kind, const std::string& name, Sounds&
                                        " (C1) to " + number(tickwave::kMaxPitchHz) + " (C7)");
             }
             click.hz = static_cast<float>(hz);
-        } else if (key == "ms") {
+        } else if (key == "lengthMs") {
             if (!value.is_number()) throw error(label, where, "must be a number");
             const double ms = value.get<double>();
             if (ms != 0 && (ms < tickwave::kMinLengthMs || ms > tickwave::kMaxLengthMs)) {
@@ -110,7 +110,7 @@ tickwave::ClickSound readKind(const Json& kind, const std::string& name, Sounds&
             }
             click.gain = static_cast<float>(gain);
         } else {
-            throw error(label, where, "does not exist. Each kind of click accepts sound, hz, ms and gain");
+            throw error(label, where, "does not exist. Each kind of click accepts sound, hz, lengthMs and gain");
         }
     }
     return click;

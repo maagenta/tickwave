@@ -500,7 +500,7 @@ std::vector<std::string> Session::helpLines(const std::string& topic) const {
     if (const Word* w = findWord(topic)) return {std::string("  ") + w->usage + "  " + w->help};
     if (topic == "sound") {
         return {"  sound JSON-or-FILE  The sound of each kind of click (accent, beat, subdivision), each with",
-                "    sound (an id or an .ogg), hz (32.7032 to 2093), ms (0 or 5 to 2000) and gain (0 to 2).",
+                "    sound (an id or an .ogg), hz (32.7032 to 2093), lengthMs (0 or 5 to 2000) and gain (0 to 2).",
                 "    It takes the whole JSON: a kind left out is Knock's. {} is Knock. listSounds shows the ids."};
     }
     if (topic == "buffer") {

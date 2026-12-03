@@ -1,11 +1,11 @@
 # Which tickwave properties `tickwave-cli` can use
 
-A review of [PROPERTIES.md](../docs/PROPERTIES.md), section by section, of what a terminal
+A review of [PROPERTIES.md](../../docs/PROPERTIES.md), section by section, of what a terminal
 metronome can do, and where each answer stands in the code. The CLI uses every property that
 makes sense without a screen; the rest is listed with the reason.
 
 In the CLI, the program itself acts as the app. It asks tickwave for the sound, sends it to the speaker with
-miniaudio ([`third_party/miniaudio/`](../third_party/miniaudio/README.md)) and reads the keyboard. What
+miniaudio ([`third_party/miniaudio/`](../../third_party/miniaudio/README.md)) and reads the keyboard. What
 the app does on Android (working out the tap tempo, scheduling the speed trainer, choosing the sounds)
 the CLI does here: `Session.cpp` holds that part, with no speaker and no terminal, so the tests run it.
 
@@ -37,7 +37,7 @@ the property, with a dot to go inside an object, and the value; at launch the sa
 | 4 | `beatsPerBar`, `clicksPerBeat` | Yes, done | `beatsPerBar 3`, `clicksPerBeat 2` | A shortcut for the usual: the CLI writes the `pattern` for the user (`[[a,c], [b,c], [b,c]]`), keeping the other number |
 | 4 | `soundsOfClick` | Yes, automatic | - | It goes inside the `pattern`, with the letters `a`, `b`, `c` and `s` |
 | 4 | `polyrhythmSpec` (A/B/C) | Yes, done | `polyrhythm 3:2`, `polyrhythm 4:3:5` | In Metronomy, the app turns the polyrhythm into a `pattern`. The CLI does that calculation (DOMAIN §5.3) in `PatternTools.cpp`: A writes the accent, B the beat and C the subdivision; one that would need more than 16 clicks per beat is refused |
-| 5 | The sound: set, custom sound, pitch and cut of each kind of click | Yes, done | `--sound claves.json`, or the JSON in the command; `sound` at the prompt | One JSON describes the whole `SoundSet`: `sound` (a built-in id or an `.ogg`), `hz`, `ms` and `gain` per kind of click ([README.md](README.md), *The sound*). It is kept in a file and reused, and there are not two ways of saying the same thing: that is why there is no `--accent-hz` or `--sound woodblock` |
+| 5 | The sound: set, custom sound, pitch and cut of each kind of click | Yes, done | `--sound claves.json`, or the JSON in the command; `sound` at the prompt | One JSON describes the whole `SoundSet`: `sound` (a built-in id or an `.ogg`), `hz`, `lengthMs` and `gain` per kind of click ([README.md](../README.md), *The sound*). It is kept in a file and reused, and there are not two ways of saying the same thing: that is why there is no `--accent-hz` or `--sound woodblock` |
 | 5 | `clickGain` | Yes, done | `gain` inside a kind of click of the sound JSON, 0 to 2 | It is a property of the sound, not of the mixer: it is saved with the sound, and `mixerFader` is the one to move while playing. tickwave does not check it, so the CLI limits it to twice the sound |
 | 5 | `attackMs` | No | - | It only exists in the default synthesized set, and is not adjusted |
 | 5 | `masterVolume` | Yes, done | `masterVolume 80`; keys Ctrl + F (-5) and Ctrl + G (+5) | A tickwave setting. It enters with a 5 ms ramp, with no click |
@@ -45,11 +45,11 @@ the property, with a dot to go inside an object, and the value; at launch the sa
 | 5 | `mixerFader` (accent, beat, subdivision) | Yes, done | `mixerFader.accent 100`, `mixerFader.beat 70`, `mixerFader.subdivision 45` | A tickwave setting per kind of click |
 | 5 | `limiter`, `pitchShift`, `sampleConversion` | Yes, automatic | - | They happen inside tickwave when preparing or mixing |
 | 5.1 | `preview`, `previewSet` | Yes, done | `preview` (the set), `preview accent`, `preview claves.json` | It plays a set or a sound once and ends, only while stopped. The output stays open, so the CLI has nothing to do but call `preview()`; on quitting it waits for the preview to finish |
-| 5.2 | `savePrepared` and `setSound(set, bytes)` | Yes, done, for Knock | - | Knock comes prepared inside the binary at 44,100 and 48,000 Hz ([README.md](README.md)). For another sound, preparing it takes 17 to 60 ms at launch: a cache on disk is not worth it |
+| 5.2 | `savePrepared` and `setSound(set, bytes)` | Yes, done, for Knock | - | Knock comes prepared inside the binary at 44,100 and 48,000 Hz ([README.md](../README.md)). For another sound, preparing it takes 17 to 60 ms at launch: a cache on disk is not worth it |
 | 6 | Voices, versions and mixing | Yes, automatic | - | All of it is internal to tickwave |
 | 7 | `play`, `pause`, `resume`, `stop` | Yes, done | It starts when run; Ctrl + O starts and stops; Ctrl + P pauses and resumes; `quit` or Ctrl+C ends the program | It is the transport. See *What to keep in mind*, point 1 |
 | 7 | `countIn` | Yes, done | `countIn.enabled true`, `countIn.n 1`, `countIn.unit Bars` (or `Beats`) | A tickwave setting. Useful to start playing on time. The status line counts it down |
-| 7.1 | `startPreset` | Yes, done | `loadPreset file.tickwave`, or `--loadPreset` at launch | A single preset, with the metronome stopped: it is `startPreset(preset, At::Now)`. No list of presets, no changing preset while playing and no `n` key: that belongs to the apps' live mode (ADR-0020). The file is the one in [`TICKWAVE-FILE.md`](../docs/TICKWAVE-FILE.md), read strictly (`PresetFile.cpp`); `--loadPreset` can only appear once, and the other options adjust it on top, whether they come before or after. A `speedTrainer` that is on is run |
+| 7.1 | `startPreset` | Yes, done | `loadPreset file.tickwave`, or `--loadPreset` at launch | A single preset, with the metronome stopped: it is `startPreset(preset, At::Now)`. No list of presets, no changing preset while playing and no `n` key: that belongs to the apps' live mode (ADR-0020). The file is the one in [`TICKWAVE-FILE.md`](../../docs/TICKWAVE-FILE.md), read strictly (`PresetFile.cpp`); `--loadPreset` can only appear once, and the other options adjust it on top, whether they come before or after. A `speedTrainer` that is on is run |
 | 7.1 | `cancelPending` | No | - | There is only something to cancel when a preset waits for the end of the bar, and the CLI loads the preset with the metronome stopped |
 | 8 | `timer` | Yes, done | `timer.enabled true`, `timer.unit Bars`, `timer.bars 16`; or `timer.unit Time`, `timer.seconds 300` | A tickwave setting. When the run ends by itself, the CLI says how long it played and ends too |
 | 8 | `playedFrames`, `runPlayedFrames` | Yes, done | Time played in the status line and at the end | They come in every mark. The CLI turns them into minutes and seconds with `sampleRate` |
@@ -93,7 +93,7 @@ single preset, the one in a `.tickwave` file.
 4. **Building.** The `tickwave-cli` target is in `CMakeLists.txt`, behind the option
    `TICKWAVE_BUILD_CLI`, off by default. miniaudio is only linked to that target, so that the
    apps never receive it. Everything but the speaker and the terminal is in `tickwave-cli-core`, which
-   the CLI's tests link. How it is built, in [README.md](README.md).
+   the CLI's tests link. How it is built, in [README.md](../README.md).
 5. **A tickwave tool or a Metronomy app?** As long as the CLI only uses options and `.ogg`
    files, it is a tool of the engine and its place is this folder. If one day it reads Metronomy's
    `.metronomy` files, preferences or lists, it would move to `apps/cli/`.

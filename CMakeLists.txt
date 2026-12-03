@@ -143,7 +143,7 @@ target_compile_definitions(tickwave_ogg_tests PRIVATE
     TICKWAVE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 add_test(NAME ogg_decoder COMMAND tickwave_ogg_tests)
 
-# tickwave-cli: a metronome in the terminal (cli/PROPERTIES-CLI.md). Off by default, so an app
+# tickwave-cli: a metronome in the terminal (cli/docs/PROPERTIES-CLI.md). Off by default, so an app
 # that adds tickwave never builds it nor gets miniaudio.
 #     cmake -S . -B build-cli -DTICKWAVE_BUILD_CLI=ON -DCMAKE_BUILD_TYPE=Release
 #     cmake --build build-cli --target tickwave-cli

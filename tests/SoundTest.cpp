@@ -41,7 +41,6 @@ void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 namespace {
 
 using tickwave::ClickLibrary;
-using tickwave::ClickSound;
 using tickwave::ClickType;
 using tickwave::DecodedSound;
 using tickwave::Metronome;

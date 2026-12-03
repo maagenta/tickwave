@@ -5,7 +5,6 @@
 // ADR-0030 item 4).
 
 #include <cstddef>
-#include <cstdint>
 #include <vector>
 
 namespace tickwave::detail {

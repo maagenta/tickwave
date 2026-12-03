@@ -42,7 +42,6 @@ void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using tickwave::ClickType;
 using tickwave::DecodedSound;
 using tickwave::Metronome;
 using tickwave::SoundSet;

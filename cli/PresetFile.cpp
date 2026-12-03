@@ -1,6 +1,7 @@
 #include "PresetFile.hpp"
 
-#include <cmath>
+#include "Properties.hpp"
+
 #include <filesystem>
 #include <fstream>
 #include <sstream>

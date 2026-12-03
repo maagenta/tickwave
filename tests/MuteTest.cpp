@@ -9,7 +9,6 @@
 namespace {
 
 using tickwave::ClickType;
-using tickwave::Mark;
 using tickwave::MuteSpec;
 using tickwave::State;
 

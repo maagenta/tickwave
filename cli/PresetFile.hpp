@@ -5,8 +5,10 @@
 // strictly (§4): the first mistake stops it and says where it is, and nothing is guessed, clamped
 // or skipped, because a file that is not read whole would play a preset that is not the one written.
 
-#include "Properties.hpp"
+#include "SpeedTrainer.hpp"
+#include "tickwave/Preset.hpp"
 
+#include <cstddef>
 #include <string>
 
 namespace cli {

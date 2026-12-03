@@ -1,7 +1,7 @@
 #ifndef TICKWAVE_CLI_PROPERTIES_HPP
 #define TICKWAVE_CLI_PROPERTIES_HPP
 
-// The properties the CLI can read and set (COMMANDS.md §10), with their ranges and defaults.
+// The properties the CLI can read and set (MANUAL.md, OPTIONS), with their ranges and defaults.
 //
 // One table describes each of them: its path (`mute.randomBars.percent`), what kind of value it
 // takes, its range, its default, and how to read and write it in the CLI's own copy of the
@@ -76,7 +76,7 @@ struct Field {
     std::function<void(State&, const Json&)> set;  // takes a value already checked
 };
 
-// Every property, in the order of COMMANDS.md §10.
+// Every property: one table for the commands, `show`, `help` and the file.
 const std::vector<Field>& fields();
 
 // The property at `path`, or nullptr.
@@ -85,7 +85,7 @@ const Field* findField(std::string_view path);
 // True if `path` is a group of properties: `mute`, `mute.randomBars`.
 bool isGroup(std::string_view path);
 
-// What a property is when nothing is said (COMMANDS.md §9).
+// What a property is when nothing is said (MANUAL.md, OPTIONS).
 State defaultState();
 
 // The preset tickwave plays from the state: tempo, pattern, countIn, timer and mute.

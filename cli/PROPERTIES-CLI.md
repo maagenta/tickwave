@@ -64,7 +64,7 @@ the property, with a dot to go inside an object, and the value; at launch the sa
 | 11 | Keys (`PLAY_STOP`, `TEMPO_UP_1`…) | Yes, done | The ones above | The CLI's interactive mode is these same actions, with the keyboard |
 | 11 | Tap tempo (TP-6, TP-7) | Yes, done | Ctrl + T, or `tapTempo`; `startOnTapTempo false` to turn off TP-7 | It belongs to the app: it measures the taps with a clock (`steady_clock`) and calls `setTempo()`. The engine uses no clocks, and does not need to. The last 5 taps, starting over after 2 s, setting aside a tap 25 % out of time (`TapTempo.hpp`). While stopped the second tap starts the metronome, as TP-7 says |
 | 11 | Pedals | Yes, done | - | Most Bluetooth pedals send keys, so they work with the CLI's keys |
-| 11 | MIDI | No | - | It would need another library. It can be added later if needed |
+| 11 | MIDI | No | - | It would need another library. An idea, not decided: see [PENDING.md](PENDING.md#midi) |
 | 11 | Notification, orientation | No | - | They do not exist in a terminal |
 | 12 | Diagnostics | No | - | It depends on the underruns, which miniaudio does not count |
 | 13.4 | `render()` | Yes, done | - | It is called inside the function that miniaudio calls to ask for sound |

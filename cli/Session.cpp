@@ -20,7 +20,7 @@ namespace {
 using tickwave::ClickType;
 using tickwave::Metronome;
 
-// The commands that are not properties (COMMANDS.md §10).
+// The commands that are not properties (MANUAL.md, COMMANDS).
 struct Word {
     const char* name;
     const char* usage;

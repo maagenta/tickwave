@@ -1,0 +1,51 @@
+# Settings for clangd, the analyzer that editors and Claude Code use to underline mistakes while a
+# file is edited. clangd does not read CMakeLists.txt, so it does not know where the includes are:
+# without this file it says `'tickwave/Mark.hpp' file not found` on code that builds well.
+#
+# These are the include folders CMake gives each part of the code (see CMakeLists.txt). A path is
+# relative to the folder of the file being read, so each block says how to climb to the root. If an
+# include folder changes in CMakeLists.txt, change it here too.
+
+CompileFlags:
+  Add: [-std=c++20]
+
+---
+# cli/: the CLI. nlohmann for the JSON, miniaudio for the speaker.
+If:
+  PathMatch: cli/.*
+CompileFlags:
+  Add: [-I../include, -I../third_party/nlohmann_json, -I../third_party/miniaudio]
+
+---
+# src/: the library. Signalsmith for the pitch, stb_vorbis for the Ogg.
+If:
+  PathMatch: src/.*
+CompileFlags:
+  Add: [-I../include, -I../third_party/signalsmith, -I../third_party/stb_vorbis]
+
+---
+# tests/: the tests also include what the CLI headers include.
+If:
+  PathMatch: tests/.*
+CompileFlags:
+  Add: [-I../include, -I../cli, -I../third_party/nlohmann_json, -I../third_party/miniaudio]
+
+---
+# CMake gives this test the folder of its data as a macro (the value only has to exist for clangd).
+If:
+  PathMatch: tests/OggDecoderTest.cpp
+CompileFlags:
+  Add: ['-DTICKWAVE_TEST_DATA="tests/data"']
+
+---
+# include/tickwave/: the public headers include each other as "tickwave/Name.hpp".
+If:
+  PathMatch: include/tickwave/[^/]*
+CompileFlags:
+  Add: [-I..]
+
+---
+If:
+  PathMatch: include/tickwave/detail/.*
+CompileFlags:
+  Add: [-I../..]

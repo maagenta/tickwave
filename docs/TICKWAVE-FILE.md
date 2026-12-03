@@ -149,4 +149,4 @@ it plays a file with `speedTrainer.enabled` true whole; one that did not would h
 `loadPreset file.tickwave`, or `--loadPreset` at start, with the metronome stopped: it builds a
 `Preset` and calls `startPreset(preset, At::Now)`. It can be given once; the other options adjust
 the preset on top, whether they come before or after it. A command that arrives while the metronome
-plays is refused. The commands are in [COMMANDS.md](../cli/COMMANDS.md).
+plays is refused. The commands are in [MANUAL.md](../cli/MANUAL.md).

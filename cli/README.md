@@ -2,9 +2,9 @@
 
 A terminal metronome made with tickwave. tickwave makes the sound and
 [miniaudio](../third_party/miniaudio/README.md) sends it to the speaker. It works on macOS and Linux;
-the keys do not work on Windows yet. It uses every tickwave property that makes sense without a
-screen, and what the apps do (the speed trainer, the taps, the polyrhythms): see
-[PROPERTIES-CLI.md](PROPERTIES-CLI.md).
+Windows is not supported. It uses every tickwave property that makes sense without a screen, and what
+the apps do (the speed trainer, the taps, the polyrhythms): see [PROPERTIES-CLI.md](PROPERTIES-CLI.md).
+Every command, option and key is in the manual, [MANUAL.md](MANUAL.md).
 
 ```sh
 tickwave-cli --tempo 96 --pattern "[a, [b,c], b, b]" --sound claves.json
@@ -17,7 +17,7 @@ It plays as soon as it starts. `--help` shows the options.
 
 Every property is an option, with its name and two dashes, and the same line works at the prompt
 without them. A line is a path and a value; a path on its own prints its value
-([COMMANDS.md](COMMANDS.md)).
+([MANUAL.md](MANUAL.md)).
 
 ```
 >tempo 120
@@ -106,7 +106,7 @@ apps use it, and nobody gets miniaudio.
 | Audio libraries | None to build. On macOS the system frameworks are linked. On Linux, miniaudio opens ALSA or PulseAudio when it runs, so one of them has to be installed, as on any desktop |
 
 Everything else (miniaudio, stb_vorbis, Signalsmith Stretch, nlohmann/json) is in `third_party/`.
-Windows is not supported yet.
+Windows is not supported.
 
 **Steps**, from the `tickwave/` folder:
 
@@ -156,8 +156,8 @@ ctest --test-dir build-cli --output-on-failure
   exclusively. On Linux, check that ALSA or PulseAudio is running.
 - Dropouts or clicks while playing: ask for a bigger buffer, `--buffer 20` (ms). The output is opened
   at launch and stays open until the end, silent while nothing plays.
-- The keys do not work: see COMMANDS.md §11 for which key the terminal may be keeping. The prompt and
-  every command work without them.
+- The keys do not work: see [MANUAL.md](MANUAL.md#if-a-key-does-nothing) for which key the terminal
+  may be keeping. The prompt and every command work without them.
 
 ## A single file
 
@@ -214,7 +214,10 @@ the prepared Knock.
 | `prepare.cpp` | Build tool: prepares Knock at one sample rate |
 | `embed.cmake` | Turns the sounds and the prepared bytes into `embedded.cpp` |
 | `PROPERTIES-CLI.md` | Which tickwave properties the CLI can use, and why |
-| `COMMANDS.md` | How the CLI is driven: one rule, `path value`, at a prompt and at launch |
+| `MANUAL.md` | The manual: every option, command and key, at launch and at the prompt |
+| `COMMANDS.md` | Why the commands are as they are: one rule, `path value`, at a prompt and at launch |
+| `PENDING.md` | What is still to do or to decide in the CLI |
+| `../.clangd` | At the root of the repository. Tells clangd (the analyzer that editors and Claude Code use to underline mistakes) where the include folders are, as it does not read `CMakeLists.txt`. If an include folder changes there, change it in this file too |
 
 The tests are in `../tests/`: `CliPatternTest.cpp`, `CliCommandsTest.cpp` and `CliSpeedTrainerTest.cpp`.
 Everything but `main.cpp` and `Console.cpp` is in the library `tickwave-cli-core`, which they link, so

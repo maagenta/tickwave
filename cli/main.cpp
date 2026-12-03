@@ -5,8 +5,8 @@
 //     tickwave-cli [--tempo 120] [--pattern "[a, b, b, b]"] [--sound claves.json] [--loadPreset file.tickwave]
 //
 // It plays as soon as it starts, and is driven by lines typed at a prompt or by keys while it
-// plays (cli/COMMANDS.md). Every property is also an option, with two dashes.
-// macOS and Linux for now: the keys use termios.
+// plays (cli/MANUAL.md). Every property is also an option, with two dashes.
+// macOS and Linux: the keys use termios.
 
 #include "AudioShared.hpp"
 #include "Console.hpp"

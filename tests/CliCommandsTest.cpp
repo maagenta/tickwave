@@ -1,5 +1,5 @@
 // The CLI's commands: the properties and their ranges, the groups, show and help, the `.tickwave`
-// file, the transport, the keys, tap tempo and the status line (cli/COMMANDS.md). Every command
+// file, the transport, the keys, tap tempo and the status line (cli/MANUAL.md). Every command
 // goes through Session, which gives tickwave what it asks; there is no speaker and no terminal.
 
 #include "PresetFile.hpp"

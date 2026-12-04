@@ -67,7 +67,7 @@ met.stop();
   then it makes all its lengths (see *One channel*). What has not changed since the last time is
   not done again. It is called from the loading thread, also while `play()` is being called, which
   takes the last sound that is fully prepared, so Play does not wait. An invalid sound throws
-  `std::invalid_argument` and keeps the one that was there. Without `setSound()`, `defaultSoundSet()` sounds.
+  `std::invalid_argument` and keeps the one that was there. Without `setSound()`, an emergency sound synthesized in code plays.
 - `setCountIn` sets the count-in and applies on the next `play()`:
   `setCountIn(CountInUnit::Bars, 2)` or `setCountIn(CountInUnit::Beats, 4)`, from 1 to 99.
   `setCountIn(false)` turns it off and `setCountIn(true)` turns it on again with the same value.

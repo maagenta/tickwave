@@ -26,7 +26,7 @@ int failures = 0;
 
 // The default sound at 1000 Hz: each click is 30 frames long.
 tickwave::SoundSet slowSound() {
-    return tickwave::defaultSoundSet(1000);
+    return tickwave::detail::defaultSoundSet(1000);
 }
 
 // Sample i of the click `type` as render() writes it: with its sound's gain.
@@ -66,7 +66,7 @@ bool throwsInvalid(const std::string& text) {
 
 void testLengthIsTheSound() {
     // The default sound at 48 kHz: 30 ms, 1 440 frames, prepared as it is.
-    tickwave::ClickLibrary lib(tickwave::defaultSoundSet(48000));
+    tickwave::ClickLibrary lib(tickwave::detail::defaultSoundSet(48000));
     CHECK(lib.getLength(tickwave::ClickType::Accent) == 1440);
     CHECK(lib.getLength(tickwave::ClickType::Beat) == 1440);
     CHECK(lib.getLength(tickwave::ClickType::Subdivision) == 1440);
@@ -153,7 +153,7 @@ void testGainUpTo150PercentIsNotClipped() {
 }
 
 void testInvalidConfigThrows() {
-    tickwave::SoundSet bad = tickwave::defaultSoundSet();
+    tickwave::SoundSet bad = tickwave::detail::defaultSoundSet();
     bad.sampleRate = 0;
     bool threw = false;
     try {
@@ -556,7 +556,7 @@ void testTempoLimitsMatchDocs() {
 
 void testInvalidSoundThrows() {
     tickwave::Metronome m;
-    tickwave::SoundSet bad = tickwave::defaultSoundSet();
+    tickwave::SoundSet bad = tickwave::detail::defaultSoundSet();
     bad.sampleRate = 0;
     bool threw = false;
     try {

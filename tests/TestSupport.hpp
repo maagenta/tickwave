@@ -32,7 +32,7 @@ constexpr std::int64_t T = 720720;  // ticks per beat
 
 // The default sound at 1000 Hz: each click is 30 frames long, and at 60 BPM a beat is 1000 frames.
 inline tickwave::SoundSet slowSound() {
-    return tickwave::defaultSoundSet(1000);
+    return tickwave::detail::defaultSoundSet(1000);
 }
 
 // Sets sound, pattern and tempo on a metronome (sound at 1000 Hz).

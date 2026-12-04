@@ -1,4 +1,4 @@
-#include "tickwave/SoundSet.hpp"
+#include "tickwave/detail/DefaultSound.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -38,7 +38,7 @@ std::shared_ptr<const DecodedSound> synthesise(int rate, double hz) {
 
 }  // namespace
 
-SoundSet defaultSoundSet(int sampleRate) {
+SoundSet detail::defaultSoundSet(int sampleRate) {
     return SoundSet{
         .sampleRate = sampleRate,
         .accent = {.sample = synthesise(sampleRate, 1500.0), .gain = 1.0f},

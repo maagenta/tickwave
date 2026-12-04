@@ -6,6 +6,7 @@
 #include "tickwave/Pattern.hpp"
 #include "tickwave/Preset.hpp"
 #include "tickwave/SoundSet.hpp"
+#include "tickwave/detail/DefaultSound.hpp"
 #include "tickwave/detail/Seqlock.hpp"
 
 #include <atomic>
@@ -401,7 +402,7 @@ private:
     // render() never takes either.
     std::mutex prepareMutex_;
     mutable std::mutex soundMutex_;
-    SoundSet sound_ = defaultSoundSet();
+    SoundSet sound_ = detail::defaultSoundSet();
     std::shared_ptr<const ClickLibrary> prepared_ = std::make_shared<const ClickLibrary>(sound_);
     std::shared_ptr<const ClickLibrary> previewHeld_;  // the preview's sound, kept alive here
 

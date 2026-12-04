@@ -49,11 +49,6 @@ struct SoundSet {
     ClickSound subdivision;
 };
 
-// The sound a Metronome plays until setSound() is called, so that it sounds with no files: three
-// clicks synthesised at `sampleRate` (1 500, 1 000 and 750 Hz, 30 ms, a 1 ms rise), at gains 1.0,
-// 0.7 and 0.45, as recorded and whole (ADR-0028 item 5).
-SoundSet defaultSoundSet(int sampleRate = 48000);
-
 }  // namespace tickwave
 
 #endif  // TICKWAVE_SOUND_SET_HPP

@@ -291,7 +291,7 @@ void testWhatWouldFoldBackIsFilteredOut() {
 
 void testAnyRateIsConverted() {
     // The default click, made at 48 kHz, on a 96 kHz output: twice as many frames.
-    SoundSet set = tickwave::defaultSoundSet(48000);
+    SoundSet set = tickwave::detail::defaultSoundSet(48000);
     set.sampleRate = 96000;
     const ClickLibrary lib(set);
     CHECK(lib.getLength(ClickType::Accent) == 2880);
@@ -306,7 +306,7 @@ void testWithNoSetSoundTheDefaultSetPlays() {
     m.setTempo(tickwave::bpm(60));
     m.play();
     const auto out = test::renderAll(m, 48000 + 100, 4096);
-    const ClickLibrary ref(tickwave::defaultSoundSet());
+    const ClickLibrary ref(tickwave::detail::defaultSoundSet());
     CHECK(out[1] == test::played(ref, ClickType::Accent, 1));
     CHECK(out[48001] == test::played(ref, ClickType::Beat, 1));
     CHECK(m.getSound().sampleRate == 48000);
@@ -429,7 +429,7 @@ void testSetSoundOnAnotherThreadWhilePlayRuns() {
     });
 
     // Until the loader has prepared one, a run can still play the default sound.
-    const ClickLibrary def(tickwave::defaultSoundSet());
+    const ClickLibrary def(tickwave::detail::defaultSoundSet());
     std::vector<float> buf(2400);
     int whole = 0;
     int asA = 0;

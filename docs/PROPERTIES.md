@@ -245,8 +245,7 @@ one is still the tempo's.
 | `customAccentLengthMs` | Cut of the custom sound's accent, with a linear fade of `kCutFadeMs` (2 ms) that ends at zero. `0` = uncut: it plays whole, as in the sets. A length longer than the sound also leaves it whole. The pitch does not change the sound's length ([ADR-0029](../../docs/adr/0029-custom-sound-length-per-role-to-uncut.md), ADR-0030) | Float, ms (`ClickSound.lengthMs`) | `0`: uncut | `0`, or 5 – 2 000 | SN-2, DATA-FORMAT §3 | Start (C2) | Yes | Yes |
 | `customBeatLengthMs` | Cut of the custom sound's beat, same as `customAccentLengthMs` | Float, ms (`ClickSound.lengthMs`) | `0` | `0`, or 5 – 2 000 | SN-2 | Start (C2) | Yes | Yes |
 | `customSubdivisionLengthMs` | Cut of the custom sound's subdivision, same as `customAccentLengthMs` | Float, ms (`ClickSound.lengthMs`) | `0` | `0`, or 5 – 2 000 | SN-2 | Start (C2) | Yes | Yes |
-| `clickGain[accent, beat, subdivision]` | Gain of each sound type | Float, linear (`ClickSound.gain`) | `1.0`; in the default set, `1.0`, `0.7` and `0.45` (tickwave's values; no document sets them) | 0 – 1+ | DOMAIN §5 (`gain` field), SN-3 | Start (goes in the `SoundSet`, ADR-0018) | Yes | Yes: applied when mixing, not when preparing, so a change of gain prepares nothing again |
-| `attackMs` | Initial rise of the synthesized click. Since ADR-0028 it only exists in the default set: a recorded sound starts on its first frame, resampling does not move it and the pitch change moves it less than 2 ms (0.38 ms measured, ADR-0030) | Float, ms | 1 (tickwave's own) | ≥ 0 | EN-6 (first click whole) | Start | Only in `defaultSoundSet()` | Yes (`attackMs`, ADR-0028 item 5) |
+| `clickGain[accent, beat, subdivision]` | Gain of each sound type | Float, linear (`ClickSound.gain`) | `1.0`; in the emergency sound (§5.2), `1.0`, `0.7` and `0.45` (tickwave's values; no document sets them) | 0 – 1+ | DOMAIN §5 (`gain` field), SN-3 | Start (goes in the `SoundSet`, ADR-0018) | Yes | Yes: applied when mixing, not when preparing, so a change of gain prepares nothing again |
 | `masterVolume` | Master volume: the final gain of each block | Int, % | 100 | 0 – 150 | SN-4, DOMAIN §6, UI-SPEC §4.2 | Block, with a short ramp (rules, below) | Yes (master gain, ENGINE §5) | Yes (`setMasterVolume`) |
 | `mixerFader[accent, beat, subdivision]` | Mix of each sound type | Int, %, per sound | 100 each | 0 – 150 | SN-3, UI-SPEC §4.2 | Block, with the same ramp | Yes | Yes (`setMixerFader`); not to the count-in's clicks, which only the master volume reaches (C7) |
 | `limiter` | Soft limiter: the output never goes past ±1.0 | Output ceiling, 1.0 | — | The output never goes past ±1.0 | ENGINE §5, TESTING §3 (150 % without going over) | Block | Yes | Yes: as it is up to 0.9 (`kLimiterKnee`); above it, bent along a tanh towards 1.0, never past it. A NaN comes out as 0 |
@@ -264,7 +263,7 @@ Rules:
 - A change of `masterVolume` does not jump at once: the gain moves to the new value over a ramp of
   5 ms (`kGainRampMs`), so that a change in the middle of a click is not heard as a pop; a fader
   too. With nothing sounding, the new value is taken at once. It is the
-  same thing `attackMs` does at the start of each click. The ramp only changes the amplitude: it
+  same thing the 1 ms rise of the emergency sound does at the start of each click. The ramp only changes the amplitude: it
   moves no click.
 
 ### 5.1 Preview
@@ -373,10 +372,11 @@ Rules:
   `play()` or in `preview()` after the swap: the render loop frees nothing (R2, §16).
 - **Gains are not part of the preparation**: they are applied when mixing, so a change of gain
   alone takes the same bytes and prepares nothing again.
-- **Without `setSound()`, the default set plays**: three clicks synthesized in code (1 500,
-  1 000 and 750 Hz, 30 ms, 1 ms rise, gains 1.0, 0.7 and 0.45), prepared when the
-  `Metronome` is created. That way the tests on the computer
-  need no files. The app always calls `setSound()` before the first `play()`.
+- **Without `setSound()`, an emergency sound plays**: three clicks synthesized in code (1 500,
+  1 000 and 750 Hz, 30 ms, 1 ms rise, gains 1.0, 0.7 and 0.45), prepared when the `Metronome` is
+  created, so that it is never mute and the tests on the computer need no files. It has nothing to
+  adjust and is not part of the API (`include/tickwave/detail/DefaultSound.hpp`). The app always
+  calls `setSound()` before the first `play()`.
 - **A stereo file** is turned into mono with `Channels::MixDown` (the average of the two
   channels), for *My sounds*: `load()` always does it. `decodeOgg` rejects it by default, and the
   test of the sets still requires that.
@@ -861,8 +861,8 @@ The notation is in §4.1.
 Decided in [ADR-0028](../../docs/adr/0028-sound-reaches-tickwave-decoded.md), with the cut of
 each sound from [ADR-0029](../../docs/adr/0029-custom-sound-length-per-role-to-uncut.md), the pitch and
 the ranges from [ADR-0030](../../docs/adr/0030-pitch-keeps-length-signalsmith-stretch.md) and `load()`
-from [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md). `SoundSet`, `ClickSound` and
-`defaultSoundSet` are in `tickwave/SoundSet.hpp`. `ClickConfig`, the parameters of a synthesized
+from [ADR-0031](../../docs/adr/0031-sound-loaded-and-prepared-ahead.md). `SoundSet` and `ClickSound` are
+in `tickwave/SoundSet.hpp`. `ClickConfig`, the parameters of a synthesized
 tone that `setSound()` took before, is gone.
 
 **`SoundSet`** is the sound: what `setSound()`, `preview()` and `previewSet()` receive.
@@ -899,7 +899,6 @@ ADR-0027); `kCutFadeMs` = 2; `kMinSampleRate` / `kMaxSampleRate` = 1 / 192 000; 
   rate, if an `hz` is outside C1 – C7, or if a `lengthMs` is neither 0 nor between
   5 and 2 000.
 - Gains **are not validated**: above `1.0`, the click can clip.
-- `defaultSoundSet(sampleRate)` gives the default set: three synthesized clicks (§5.2).
 
 **`ClickLibrary`** holds the three prepared sounds. The `Metronome` creates it; it does not change
 after it is built, so it can be read from any thread. The gain of each sound is not in its samples:
@@ -1021,7 +1020,7 @@ const std::size_t n = met.marks(marks, tickwave::Metronome::kMaxMarks);    // fr
 | EN-2 Low output latency | `sampleRate`: the engine writes at the native rate. The buffer and the Oboe callback belong to the output (§2, [ADR-0024](../../docs/adr/0024-android-output-oboe-callback.md)) | Only `sampleRate`; the buffer and the latency belong to the output | Yes: `sampleRate` comes in the `SoundSet`; the output is not tickwave's |
 | EN-3 Engine in C++, no allocations in the loop | Rules of `render` (in tickwave, no allocation) | Yes | Yes: engine in C++20 (ADR-0016) and `render` without allocation, with its test: 10 000 blocks with everything that can change, 0 allocations (`tests/AllocationTest.cpp`) |
 | EN-4 Live changes without stopping or losing phase (except the sound) | `tempo`, `pattern` (C1); the sound at the next start (ADR-0018) | Yes | Yes: tempo and rhythm |
-| EN-6 First beat whole | Start on the first frame; a recorded sound starts on its first frame, resampling does not move it (ADR-0028) and the pitch change moves it less than 2 ms (ADR-0030); the sound is prepared before `play()` (ADR-0031); `attackMs` in the default set | Yes | Yes |
+| EN-6 First beat whole | Start on the first frame; a recorded sound starts on its first frame, resampling does not move it (ADR-0028) and the pitch change moves it less than 2 ms (ADR-0030); the sound is prepared before `play()` (ADR-0031); a 1 ms rise in the emergency sound | Yes | Yes |
 | EN-7 Pause without double trigger | `pause()` (§13.1), `timerExpiryFrame` | Yes | Yes |
 | TP-1 Tempo range | `tempo` (1 – 900 BPM). The ceiling of the Max BPM preference is applied by the app before calling `setTempo()` | Yes: the 1–900 range. Max BPM is the app's | Yes |
 | TP-6 and TP-7 Tap tempo and tap-to-start | `tempo` (`setTempo()`), `play()` | No: the app works out the tempo from the taps and calls the engine (§11) | — |

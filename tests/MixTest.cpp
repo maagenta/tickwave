@@ -247,7 +247,7 @@ void testBelowTheKneeNothingChanges() {
     // At 100 %, the default clicks peak below 0.9: the limiter leaves them as they are.
     Metronome m;
     const auto out = run(m, "[a, b, c]", 60, 96000 + 1440);
-    const ClickLibrary ref(tickwave::defaultSoundSet());
+    const ClickLibrary ref(tickwave::detail::defaultSoundSet());
     bool same = true;
     for (std::size_t i = 0; i < 1440; ++i) {
         same = same && out[i] == test::played(ref, ClickType::Accent, i) &&

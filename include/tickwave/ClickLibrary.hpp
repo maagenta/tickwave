@@ -2,6 +2,7 @@
 #define TICKWAVE_CLICK_LIBRARY_HPP
 
 #include "tickwave/SoundSet.hpp"
+#include "tickwave/detail/DefaultSound.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -64,7 +65,7 @@ public:
     // Throws std::invalid_argument if `sound` is not valid: the output rate is not between 1 and
     // 192 000; a sample is null, empty or has no rate; an hz is outside kMinPitchHz–kMaxPitchHz;
     // or a lengthMs is neither 0 nor kMinLengthMs–kMaxLengthMs.
-    explicit ClickLibrary(const SoundSet& sound = defaultSoundSet());
+    explicit ClickLibrary(const SoundSet& sound = detail::defaultSoundSet());
 
     // The same, taking from `reuse` (null entries are skipped) what does not have to be done
     // again (ADR-0031 item 3). A sound with the same sample, pitch, length and output rate is
